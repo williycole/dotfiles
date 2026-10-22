@@ -391,6 +391,46 @@ else
   ' 2>&1 | sed 's/^/   /'
 fi
 
+step "9. power widget always shown in the system tray"
+# The tray shows Power and Battery only "when relevant", and a desktop with no
+# battery never is, so the switch that blocks sleep and screen locking is out of
+# reach there. Always shown puts it back. On a laptop it shows anyway.
+#
+# Same route as the pager: the scripting API, asked of the running shell. The
+# tray's list lives on the widget itself on some versions and on a containment
+# of its own (SystrayContainmentId) on others, so both are handled.
+if [ -z "$PLASMA_QDBUS" ]; then
+  warn "no qdbus binary found — do it by hand: right-click the tray, Configure System Tray, Entries, Power and Battery, Always shown"
+elif [ "$DRY" = 1 ]; then
+  printf '  [dry-run] add org.kde.plasma.battery to the tray shownItems via %s\n' "$PLASMA_QDBUS"
+else
+  "$PLASMA_QDBUS" org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript '
+    var report = [];
+    var ps = panels();
+    for (var i = 0; i < ps.length; i++) {
+      var ws = ps[i].widgets("org.kde.plasma.systemtray");
+      for (var j = 0; j < ws.length; j++) {
+        var id = ws[j].readConfig("SystrayContainmentId");
+        var tray = id ? desktopById(id) : null;
+        var target = tray ? tray : ws[j];
+        target.currentConfigGroup = ["General"];
+        var shown = String(target.readConfig("shownItems") || "");
+        var items = shown.length ? shown.split(",") : [];
+        if (items.indexOf("org.kde.plasma.battery") >= 0) {
+          report.push("power widget already always shown");
+          continue;
+        }
+        items.push("org.kde.plasma.battery");
+        target.writeConfig("shownItems", items.join(","));
+        target.reloadConfig();
+        report.push("power widget set to always shown");
+      }
+    }
+    if (report.length == 0) report.push("NO SYSTEM TRAY FOUND - nothing to set");
+    print(report.join("; "));
+  ' 2>&1 | sed 's/^/   /'
+fi
+
 cat <<EOF
 
 ${c_b}Written.${c_0} Two things this script CANNOT do for you:
