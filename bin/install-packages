@@ -207,12 +207,27 @@ fi
 
 # One agent, one door (2026-10-19): other coding agents are removed if present.
 # They are shells the managed Claude Code policy cannot see.
+# EVERY mise node version, not just the active one (2026-10-21): the agents sat
+# in node 24.22.0 and 24.21.0 while `npm uninstall -g` ran against 24.22.1, so
+# doctor kept flagging them through the mise shims. Each version's own npm does
+# its own uninstall; a reshim afterwards drops the stale shims.
 if [ "$OS" = linux ]; then
-  for _p in @openai/codex @github/copilot @google/gemini-cli opencode-ai; do
-    if npm ls -g "$_p" >/dev/null 2>&1; then
-      npm uninstall -g "$_p" >/dev/null 2>&1 && ok "removed agent $_p" || fail "could not remove $_p"
-    fi
+  _removed=0
+  for _nd in "$HOME"/.local/share/mise/installs/node/*/; do
+    [ -L "${_nd%/}" ] && continue               # 24, lts, latest: aliases of a real version
+    [ -x "$_nd/bin/node" ] || continue
+    for _p in @openai/codex @github/copilot @google/gemini-cli opencode-ai; do
+      [ -d "$_nd/lib/node_modules/$_p" ] || continue
+      if "$_nd/bin/node" "$_nd/lib/node_modules/npm/bin/npm-cli.js" uninstall -g "$_p" >/dev/null 2>&1; then
+        ok "removed agent $_p (node $(basename "$_nd"))"; _removed=1
+      else
+        fail "could not remove $_p (node $(basename "$_nd"))"
+      fi
+    done
   done
+  if [ "$_removed" = 1 ] && command -v mise >/dev/null 2>&1; then
+    mise reshim >/dev/null 2>&1 || fail "mise reshim after removing agents"
+  fi
 fi
 
 # ruffle — Flash player, GitHub release drop (no Fedora package). Same shape as
