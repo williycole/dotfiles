@@ -1,7 +1,0 @@
-#!/usr/bin/env bash
-# Stands in for herdr-app while `pde open review` starts Plannotator's review: Plannotator's
-# fixed-size popup (terminal.peek) is skipped, because the Herdr popup mod shows the review in
-# a bigger one. Everything else goes to the real herdr-app.
-[ "${1:-} ${2:-}" = "do terminal.peek" ] && { echo '{"ok":true}'; exit 0; }
-PATH=${PATH//"$(cd "$(dirname "$0")" && pwd):"/}
-exec herdr-app "$@"

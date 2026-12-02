@@ -47,10 +47,14 @@ Outside this folder (dotfiles repo ~/Repos/personal/dotfiles, jj; per-file symli
 Popups (redesign step 1, 2026-12-01; plan in Inbox thread "PDE redesign: popups"): mod `popup` (0px
 block in pde.json) takes `popup.review|git|files|search|changed` (leader a, G, f, /, O) and shows a
 terminal from `pde open` (dotfiles ~/.local/bin/pde) in a 96% dialog with mod `popup-bar`. Hiding
-(same key, ✕, click beside) keeps the program; q in it ends it. Review = Plannotator's own launcher
-run with the stand-in ~/.local/lib/pde/herdr-app (skips its fixed-size terminal.peek) + a
-`refresh-<agent>` helper pressing r when Plannotator says the diff changed (not while a note box is
-open). Git = jjui in jj repos, lazygit in git. Files = yazi --chooser-file, Search = rg + fzf; both
+(same key, ✕, click beside) keeps the program; q in it ends it. Review = Plannotator started the way its own
+launcher starts it, without the launcher (0.2 s, not 1.1 s; no fixed-size terminal.peek):
+`hc run --name annotate-<agent> -- env PLANNOTATOR_TUI_HC_TERMINAL=<agent>
+PLANNOTATOR_TUI_DELIVER_AGENT=<claude|pi> PLANNOTATOR_TUI_HC_PID=<agent pid> PLANNOTATOR_TUI_HC_BIN=<hc>
+plannotator-tui hc pane review uncommitted|pick DIR` (open FILE; last --pid P --host H --session T).
+Without those variables it only offers Copy. The popup shows at once; a `watch-<agent>` helper
+(pde watch) finishes leftover sent notes, presses r when the diff changed on disk (not while a
+note box is open). Git = jjui in jj repos, lazygit in git. Files = yazi --chooser-file, Search = rg + fzf; both
 open the pick in the tab's Neovim. Review doc (leader d) annotates the markdown file shown in the
 tab's Neovim (else the newest changed .md) and Comment on reply (leader M) the agent's recent
 messages (`pde` hands Plannotator the agent's transcript, found via ~/.claude*/sessions/<pid>.json,

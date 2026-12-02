@@ -138,6 +138,13 @@ search() {
 # Acts on changes only, not on what the screen showed when it started. Ends with the review.
 watch() {
   local t=$1 screen had_disk=0 had_sent=0 had_ask="" disk sent ask
+  # Start clean: notes sent in an earlier, unfinished round would still show; F archives them.
+  for _ in $(seq 40); do
+    screen=$(hc read "$t" 2>/dev/null) || return 0
+    grep -qE "Send|Sent|Copy" <<<"$screen" && break
+    sleep 0.25
+  done
+  grep -q "Sent ✓" <<<"$screen" && hc keys "$t" shift+f >/dev/null 2>&1
   screen=$(hc read "$t" 2>/dev/null)
   grep -q "the diff changed on disk" <<<"$screen" && had_disk=1
   grep -q "Sent ✓" <<<"$screen" && had_sent=1
@@ -358,29 +365,32 @@ open() {
   local kind=$1 nv=$2 agent=$3 dir=$4 name t root argv
   case $kind in
     review | doc | last)
-      # One Plannotator a tab (it names it annotate-<agent>): each of its keys shows whichever is
-      # open, and q there ends it. Plannotator's own launcher, so your notes still go to the
-      # agent; the stand-in herdr-app in $here/../lib/pde skips its fixed-size popup, and ours
-      # shows it instead.
+      # One Plannotator a tab, named annotate-<agent>: each of its keys shows whichever is open,
+      # and q there ends it. Started the way Plannotator's own launcher (plannotator-tui hc
+      # review|open|last --terminal AGENT) starts it, minus its 0.6 s and its own fixed-size
+      # popup: `hc pane` with the four variables that say which agent gets the notes. The popup
+      # shows at once; Plannotator finishes loading inside it.
       [ "$agent" != - ] || { echo "no agent in this tab" >&2; return 1; }
       name="annotate-$agent"
       if t=$(alive "$name"); then echo "$t $(plannotator_kind "$name")"; return 0; fi
-      local args=() f tr
+      local args=() f tr info app apid
+      info=$(hc get "$agent" --json 2>/dev/null)
+      app=$(jq -r '.status.app // empty' <<<"$info"); [ "$app" = claude-code ] && app=claude
+      apid=$(jq -r '.foreground.pid // .pid // empty' <<<"$info")
       case $kind in
         # Nothing uncommitted (jj often has the work in commits already): Plannotator's own list
         # of what to review (uncommitted, staged, a commit) instead of its too-big default.
-        review) args=(review); dirty "$dir" || args+=(--pick) ;;
+        review) if dirty "$dir"; then args=(review uncommitted "$dir"); else args=(review pick "$dir"); fi ;;
         doc) f=$(doc_file "$nv" "$dir")
           [ -n "$f" ] || { echo "No markdown file to review: open one in Neovim first" >&2; return 1; }
           args=(open "$f") ;;
-        last) args=(last); tr=$(transcript "$agent") && args+=(--session "$tr") ;;
+        last) args=(last --pid "$apid" --host "$app"); tr=$(transcript "$agent") && args+=(--session "$tr") ;;
       esac
-      (cd "$dir" 2>/dev/null; PATH="$here/../lib/pde:$PATH" plannotator-tui hc "${args[@]}" --terminal "$agent" >&2) || return 1
-      for _ in $(seq 20); do t=$(alive "$name") && break; sleep 0.25; done
-      [ -n "${t:-}" ] || { echo "Plannotator did not start" >&2; return 1; }
-      # Start clean: notes sent in an earlier, unfinished round would still show; F archives them.
-      for _ in $(seq 20); do hc read "$name" 2>/dev/null | grep -qE "Send|Sent|Copy" && break; sleep 0.25; done
-      hc read "$name" 2>/dev/null | grep -q "Sent ✓" && { hc keys "$name" shift+f >/dev/null 2>&1; sleep 0.5; }
+      t=$(hc run --bg --no-parent --no-notify --rm --name "$name" --cwd "$dir" -- env \
+        PLANNOTATOR_TUI_HC_TERMINAL="$agent" PLANNOTATOR_TUI_DELIVER_AGENT="$app" \
+        PLANNOTATOR_TUI_HC_PID="$apid" PLANNOTATOR_TUI_HC_BIN="$(command -v hc)" \
+        plannotator-tui hc pane "${args[@]}" | jq -r '.address // empty')
+      [ -n "$t" ] || { echo "Plannotator did not start" >&2; return 1; }
       hc kill "refresh-$agent" >/dev/null 2>&1 # the helper's name before it became watch-
       alive "watch-$agent" >/dev/null ||
         hc run --bg --no-parent --no-notify --rm --name "watch-$agent" -- "$here/pde" watch "$name" >/dev/null
