@@ -7,6 +7,7 @@
   "permissions": {
     "defaultMode": "auto"
   },
+  "model": "opus[1m]",
   "hooks": {
     "Notification": [
       {
@@ -69,6 +70,16 @@
             "command": "$HOME/.claude/hooks/peon-ping/peon.sh",
             "timeout": 10,
             "async": true
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.local/bin/nvim-follow --mark",
+            "timeout": 5
           }
         ]
       }
@@ -202,13 +213,39 @@
         "hooks": [
           {
             "type": "command",
-            "command": "$HOME/.claude/hooks/peon-ping/scripts/hook-handle-use.sh",
-            "timeout": 5
-          },
+            "command": "$HOME/.claude/hooks/peon-prompt-gate.sh",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "hooks": [
           {
             "type": "command",
-            "command": "$HOME/.claude/hooks/peon-ping/scripts/hook-handle-rename.sh",
+            "command": "$HOME/.local/bin/nvim-follow --turn",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.local/bin/nvim-follow",
             "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.local/bin/nvim-follow --bash",
+            "timeout": 10
           }
         ]
       }
@@ -227,7 +264,8 @@
     "mattpocock-skills@mattpocock": true,
     "plannotator@plannotator": true,
     "gopls-lsp@claude-plugins-official": true,
-    "clangd-lsp@claude-plugins-official": true
+    "clangd-lsp@claude-plugins-official": true,
+    "plannotator-run@plannotator": true
   },
   "extraKnownMarketplaces": {
     "caveman": {

@@ -41,7 +41,8 @@ shows what differs between `~` and the repo. `just` lists the rest.
   Commit.
 - **Add a file:** put it under `home/` at its real path and run `just link`.
   Linux-only or Mac-only files go under `os/<os>/`.
-- **Adopt an existing file from `~`:** `just adopt path=.config/foo/bar`.
+- **Adopt an existing file from `~`:** `just adopt path=.config/foo/bar` (a folder
+  works too: every file in it, minus `*.d.ts`).
 - **Add a tool:** one line in `packages.yaml`, then `just install`.
 - **A file an app keeps rewriting:** put it under `copy/` instead; `just copy`.
 - **A file that must be 0600:** add it to `modes.conf`; `just perms`.

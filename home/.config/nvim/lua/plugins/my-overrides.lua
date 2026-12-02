@@ -172,6 +172,9 @@ return {
     opts = function(_, opts)
       opts.sections = opts.sections or {}
       opts.sections.lualine_z = { function() return os.date("%I:%M %p") end }
+      -- Changed files in this repo you haven't opened yet (lua/follow.lua; <leader>gO opens them).
+      opts.sections.lualine_x = opts.sections.lualine_x or {}
+      table.insert(opts.sections.lualine_x, 1, function() return require("follow").more_changed() end)
       return opts
     end,
   },
@@ -237,5 +240,36 @@ return {
     opts = {
       colorscheme = "kanagawa",
     },
+  },
+  -- In the Herdr desktop app the chat is a Herdr pane, not sidekick's terminal: there,
+  -- sidekick's send keys paste into that pane instead (lua/follow.lua). The TUI keeps sidekick.
+  {
+    "folke/sidekick.nvim",
+    keys = function(_, keys)
+      if not vim.env.HC_TERMINAL_ID or vim.env.HERDR_ENV == "1" then
+        return keys
+      end
+      local send = function(opts)
+        return function()
+          require("follow").send(opts)
+        end
+      end
+      local ours = { ["<leader>at"] = true, ["<leader>af"] = true, ["<leader>av"] = true }
+      keys = vim.tbl_filter(function(k)
+        return not ours[k[1]]
+      end, keys)
+      return vim.list_extend(keys, {
+        { "<leader>at", send(), mode = { "n", "x" }, desc = "Send This to Chat Pane" },
+        { "<leader>af", send({ file = true }), desc = "Send File to Chat Pane" },
+        { "<leader>av", send(), mode = "x", desc = "Send Selection to Chat Pane" },
+      })
+    end,
+  },
+  -- Red/green against all the work in progress (lua/follow.lua, `pde base`), else git.
+  {
+    "nvim-mini/mini.diff",
+    opts = function(_, opts)
+      opts.source = { require("follow").source, require("mini.diff").gen_source.git() }
+    end,
   },
 }

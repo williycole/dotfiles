@@ -89,6 +89,11 @@ packages:
   - { name: tmux, brew: tmux, dnf: tmux }
   # herdr: agent multiplexer (homebrew-core, mac). No Fedora pkg — add a linux path if needed.
   - { name: herdr, brew: herdr }
+  # Herdr desktop PDE (copy/home/.config/herdr-app): keyboard code review in a pane, and the
+  # font the pde layout and Ghostty use. The Herdr app and the plannotator CLI come from
+  # their own install scripts, run by bin/install-packages (curl section).
+  - { name: plannotator-tui, brew: plannotator/tap/plannotator-tui }
+  - { name: font-jetbrains-mono-nerd-font, cask: font-jetbrains-mono-nerd-font }
   - { name: lazygit, brew: lazygit, dnf: lazygit, copr: atim/lazygit } # TODO(verify): COPR repo
   # jj (Jujutsu VCS): NOT in base Fedora → community COPR.
   # VERIFIED: aldantanneo/jj-vcs (active F42-44+rawhide) provides pkg `jj-cli`.

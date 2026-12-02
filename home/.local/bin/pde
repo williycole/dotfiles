@@ -1,0 +1,161 @@
+#!/usr/bin/env bash
+# Helpers for the Herdr desktop popups (~/.config/herdr-app/mods/popup) and Neovim.
+#   pde open KIND NVIM AGENT DIR  start (or find) the popup's program, print its terminal.
+#                                 KIND: review | git | files | search. NVIM / AGENT: the tab's
+#                                 Neovim and agent terminals, "-" when the tab has none.
+#   pde changed DIR               every changed file in DIR's repo, one absolute path per line:
+#                                 what isn't committed, or with nothing uncommitted, the last change.
+#   pde base DIR                  the commit those files are compared with (Neovim's red/green).
+#   pde edit NVIM AGENT FILE [LINE]  open FILE in the tab's Neovim and focus it; no Neovim: start
+#                                 one above the agent.
+#   pde open-changed NVIM AGENT DIR  open the changed files in the tab's Neovim (follow.lua
+#                                 open_changed, also <leader>gO there), or start one with them.
+#   pde files | search NVIM AGENT the programs behind those popups: yazi, or ripgrep + fzf.
+#   pde refresh TERM              keep a Plannotator review fresh (runs beside it).
+set -u
+# Popups run in herdr-core's terminals, whose PATH may lack your own tools (herdr-app, nvim-follow).
+export PATH="$HOME/.local/bin:$PATH"
+here=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
+log="${XDG_STATE_HOME:-$HOME/.local/state}/pde.log" # what went wrong inside a popup, which has no screen left to show it
+mkdir -p "$(dirname "$log")"
+sock_dir="${XDG_RUNTIME_DIR:-$HOME/.cache}/nvim-follow" # Neovim's sockets (follow.lua)
+
+alive() { hc get "$1" --json 2>/dev/null | jq -er 'select(.state == "live") | .address'; }
+
+# Anything uncommitted in DIR's repo?
+dirty() {
+  (cd "$1" 2>/dev/null && if jj root >/dev/null 2>&1; then jj diff --name-only; else git status --porcelain 2>/dev/null; fi) | grep -q .
+}
+
+# The commit changed files are compared with: the last commit while anything is uncommitted,
+# else the one before the last change (jj: the newest change with edits), since agents often
+# commit their work.
+base() {
+  cd "$1" 2>/dev/null || return 1
+  if jj root >/dev/null 2>&1; then
+    local rev='latest(::@ ~ empty())-'
+    dirty . && rev='@-'
+    jj log --no-graph --ignore-working-copy -r "$rev" --limit 1 -T 'commit_id ++ "\n"'
+  elif git rev-parse --git-dir >/dev/null 2>&1; then
+    if dirty .; then git rev-parse HEAD; else git rev-parse HEAD^ 2>/dev/null; fi
+  else
+    return 1
+  fi
+}
+
+changed() {
+  local b root list
+  b=$(base "$1") && [ -n "$b" ] || return 0
+  cd "$1" || return 0
+  if root=$(jj root 2>/dev/null); then
+    list=$(cd "$root" && jj diff --from "$b" --name-only)
+  else
+    root=$(git rev-parse --show-toplevel) || return 0
+    list=$(cd "$root" && { git diff --name-only "$b"; git ls-files --others --exclude-standard; })
+  fi
+  sort -u <<<"$list" | while IFS= read -r rel; do [ -n "$rel" ] && [ -f "$root/$rel" ] && echo "$root/$rel"; done
+}
+
+# Starts Neovim (ARGS) above the agent's pane, for a tab that has none.
+nvim_above() {
+  local agent=$1 pane new; shift
+  pane=$(herdr-app ls | jq -r --arg t "$agent" 'first(.spaces[].tabs[].terminals[] | select(.terminal == $t)) | .pane // empty')
+  [ -n "$pane" ] || { echo "no Neovim or agent in this tab" >&2; return 1; }
+  new=$(herdr-app do pane.split --pane "$pane" --direction down \
+    --argv "$(printf '%s\n' nvim "$@" | jq -R . | jq -sc .)" | jq -r '.pane // empty')
+  [ -n "$new" ] && herdr-app do pane.swap --pane "$new" --target "$pane" >/dev/null
+}
+
+edit() {
+  local nv=$1 agent=$2 file=$3 line=${4:-0}
+  if [ "$nv" != - ] && nvim-follow --edit "$nv" "$file" "$line"; then
+    herdr-app do pane.focus --terminal "$nv" >/dev/null
+    return 0
+  fi
+  nvim_above "$agent" "+$line" "$file"
+}
+
+open_changed() {
+  local nv=$1 agent=$2 dir=$3 f files=()
+  if [ "$nv" != - ] && [ -S "$sock_dir/$nv.sock" ]; then
+    nvim --server "$sock_dir/$nv.sock" --remote-expr "v:lua.require'follow'.open_changed()" >/dev/null &&
+      herdr-app do pane.focus --terminal "$nv" >/dev/null
+    return
+  fi
+  while IFS= read -r f; do files+=("$f"); done < <(changed "$dir" | head -n 30)
+  [ ${#files[@]} -gt 0 ] || { echo "No changed files" >&2; return 1; }
+  nvim_above "$agent" "${files[@]}"
+}
+
+files() {
+  local tmp f first=1
+  tmp=$(mktemp)
+  yazi --chooser-file="$tmp"
+  while IFS= read -r f || [ -n "$f" ]; do # yazi ends the last path without a newline
+    [ -f "$f" ] || continue
+    if [ $first = 1 ]; then edit "$1" "$2" "$f" 0 2>>"$log"; first=0; else nvim-follow --edit "$1" "$f" 0 2>>"$log"; fi
+  done <"$tmp"
+  rm -f "$tmp"
+}
+
+# fzf's ripgrep launcher: type to search the repo, the preview shows the line, Enter opens it.
+search() {
+  local rg="rg --line-number --no-heading --color=always --smart-case --hidden --glob '!.git' --glob '!.jj'"
+  local hit
+  hit=$(: | fzf --ansi --disabled --prompt 'search> ' \
+    --bind "change:reload:sleep 0.1; $rg {q} || true" \
+    --delimiter : --preview 'bat --color=always --style=numbers --highlight-line {2} {1}' \
+    --preview-window 'up,60%,border-bottom,+{2}+3/3,~3') || return 0
+  edit "$1" "$2" "$PWD/$(cut -d: -f1 <<<"$hit")" "$(cut -d: -f2 <<<"$hit")" 2>>"$log"
+}
+
+# Plannotator notices changed files by itself ("the diff changed on disk"); this presses its
+# refresh key r once things settle, never while a note or the file filter has the keyboard
+# (the key would land in your text). Ends with the review.
+refresh() {
+  local t=$1
+  while alive "$t" >/dev/null; do
+    hc wait "$t" --output "the diff changed on disk" --timeout 600 >/dev/null 2>&1 || continue
+    sleep 0.5
+    while hc read "$t" 2>/dev/null | grep -qE "esc cancels|esc clears"; do sleep 1; done
+    hc keys "$t" r >/dev/null 2>&1
+  done
+}
+
+open() {
+  local kind=$1 nv=$2 agent=$3 dir=$4 name t root argv
+  name="$kind-${agent/#-/$nv}"
+  [ "$kind" = review ] && name="annotate-$agent"
+  if t=$(alive "$name"); then echo "$t"; return 0; fi
+  case $kind in
+    review)
+      [ "$agent" != - ] || { echo "no agent in this tab" >&2; return 1; }
+      # Plannotator's own launcher, so your notes still go to the agent; the stand-in herdr-app
+      # in $here/../lib/pde skips its fixed-size popup, and ours shows the review instead.
+      # Nothing uncommitted (jj often has the work in commits already): Plannotator's own list
+      # of what to review (uncommitted, staged, a commit) instead of its too-big default.
+      local scope=()
+      dirty "$dir" || scope=(--pick)
+      PATH="$here/../lib/pde:$PATH" plannotator-tui hc review "${scope[@]}" --terminal "$agent" >&2 || return 1
+      for _ in $(seq 20); do t=$(alive "$name") && break; sleep 0.25; done
+      [ -n "${t:-}" ] || { echo "the review did not start" >&2; return 1; }
+      alive "refresh-$agent" >/dev/null ||
+        hc run --bg --no-parent --no-notify --rm --name "refresh-$agent" -- "$here/pde" refresh "$name" >/dev/null
+      echo "$t"; return 0 ;;
+    git) if root=$(cd "$dir" && jj root 2>/dev/null); then argv=(jjui)
+      elif root=$(cd "$dir" && git rev-parse --show-toplevel 2>/dev/null); then argv=(lazygit)
+      else echo "Not in a repo: $dir" >&2; return 1; fi ;;
+    files | search) root=$(cd "$dir" && { jj root 2>/dev/null || git rev-parse --show-toplevel 2>/dev/null || pwd; })
+      argv=("$here/pde" "$kind" "$nv" "$agent") ;;
+    *) echo "unknown popup: $kind" >&2; return 1 ;;
+  esac
+  # ponytail: --no-parent, so a popup left hidden outlives its tab until you quit it there.
+  hc run --bg --no-parent --no-notify --rm --name "$name" --cwd "$root" -- "${argv[@]}" | jq -r '.address // empty'
+}
+
+cmd=${1:-}; shift || true
+case $cmd in
+  open | changed | base | edit | files | search | refresh) "$cmd" "$@" ;;
+  open-changed) open_changed "$@" ;;
+  *) sed -n '2,14p' "$0"; exit 2 ;;
+esac

@@ -412,6 +412,15 @@ else
   fail "herdr not on PATH — herdr plugins skipped"
 fi
 
+# herdr-app: the Herdr desktop app (mac + linux), official installer; it also sets up
+# herdr-core (hc) and the app updates itself. Its config is copy/home/.config/herdr-app.
+# Windows has its own installer (install.ps1), not handled here.
+if command -v herdr-app >/dev/null 2>&1 || [ -d "$HOME/Applications/Herdr.app" ] || [ -d /Applications/Herdr.app ]; then
+  ok "herdr-app (already installed)"
+else
+  curl -fsSL https://releases.herdr.dev/app/install.sh | sh >/dev/null 2>&1 && ok "herdr-app" || fail "herdr-app"
+fi
+
 # plannotator
 command -v plannotator >/dev/null 2>&1 && ok "plannotator (already installed)" || {
   curl -fsSL https://plannotator.ai/install.sh | bash >/dev/null 2>&1 && ok "plannotator" || fail "plannotator"

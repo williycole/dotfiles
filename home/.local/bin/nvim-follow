@@ -1,0 +1,154 @@
+#!/usr/bin/env bash
+# Tells every Neovim running follow mode (~/.config/nvim/lua/follow.lua) that an agent
+# edited a file. Usage: nvim-follow FILE [LINE], or a Claude Code PostToolUse hook's JSON
+# on stdin. Always exits 0 so it never gets in an agent's way.
+dir="${XDG_RUNTIME_DIR:-$HOME/.cache}/nvim-follow"
+mkdir -p "$dir"
+
+# Every Neovim gets $1 as a Lua call: `v:lua.require'follow'.$1`. In the background:
+# a Neovim stuck at a prompt must not hold up the agent.
+tell() {
+  for sock in "$dir"/*.sock; do
+    [ -S "$sock" ] || continue
+    (nvim --server "$sock" --remote-expr "v:lua.require'follow'.$1" >/dev/null 2>&1 &)
+  done
+}
+
+# In the Herdr desktop app an agent's edits go only to the Neovims in its own tab (sockets are
+# named after their terminals), so another tab's Neovim never jumps to this agent's work.
+# Elsewhere (the TUI, a plain terminal) every Neovim whose folder holds the file follows.
+desktop() { [ -n "${HC_TERMINAL_ID:-}" ] && [ "${HERDR_ENV:-}" != 1 ] && command -v herdr-app >/dev/null; }
+tab_socks=""
+tab_neovims() {
+  [ -n "$tab_socks" ] && return
+  tab_socks=$(herdr-app ls 2>/dev/null | jq -r --arg t "$HC_TERMINAL_ID" \
+    'first(.spaces[].tabs[] | select(any(.terminals[]; .terminal == $t))) | .terminals[].terminal' |
+    while read -r t; do [ -S "$dir/$t.sock" ] && echo "$dir/$t.sock"; done)
+  tab_socks=${tab_socks:-none}
+}
+
+# Sends a Lua call to the Neovims that should hear it: the agent's own tab in the desktop
+# app, every Neovim elsewhere.
+to_neovims() {
+  if desktop; then
+    tab_neovims
+    local sock
+    for sock in $tab_socks; do
+      [ -S "$sock" ] && (nvim --server "$sock" --remote-expr "v:lua.require'follow'.$1" >/dev/null 2>&1 &)
+    done
+  else
+    tell "$1"
+  fi
+}
+
+
+# nvim-follow --edit TERMINAL FILE [LINE]: the Neovim in that Herdr terminal opens FILE (you
+# picked it in Herdr). Exits 1 when that terminal has no such Neovim, so Herdr opens its own.
+if [ "${1:-}" = "--edit" ]; then
+  sock="$dir/$2.sock"
+  [ -S "$sock" ] || exit 1
+  nvim --server "$sock" --remote-expr "v:lua.require'follow'.edit('${3//\'/\'\'}', ${4:-0})" >/dev/null 2>&1
+  exit $?
+fi
+
+# nvim-follow --inline: every Neovim turns its inline diff off, or back on (Herdr ctrl-cmd-d).
+if [ "${1:-}" = "--inline" ]; then
+  tell "toggle_inline()"
+  exit 0
+fi
+
+# Saves what the repo looks like now as the baseline the diff compares against.
+# nvim-follow --turn [DIR] (or a Claude Code UserPromptSubmit hook's JSON on stdin): only when
+# there is no baseline yet, so changes pile up across prompts until you accept them, like
+# Cursor; one older than 8 hours is replaced. nvim-follow --accept DIR: always (accept all).
+if [ "${1:-}" = "--turn" ] || [ "${1:-}" = "--accept" ]; then
+  cwd=${2:-$(jq -r '.cwd // empty')}
+  cd "${cwd:-.}" 2>/dev/null || exit 0
+  if root=$(jj root 2>/dev/null); then vcs=jj
+  elif root=$(git rev-parse --show-toplevel 2>/dev/null); then vcs=git
+  else exit 0
+  fi
+  snap="$dir/turns/${root//\//%}"
+  # Each prompt: the files the agent opened in earlier rounds close (follow.lua new_turn).
+  [ "$1" = --turn ] && to_neovims "new_turn('${root//\'/\'\'}')"
+  [ "$1" = --turn ] && [ -n "$(find "$snap" -mmin -480 2>/dev/null)" ] && exit 0
+  if [ $vcs = jj ]; then
+    rev=$(jj op log -n1 --no-graph -T 'id' 2>/dev/null) # op log snapshots the working copy first
+  else
+    # A commit of the tracked changes, touching no ref; on a clean tree, HEAD.
+    rev=$(git stash create 2>/dev/null); rev=${rev:-$(git rev-parse -q --verify HEAD)}
+  fi
+  [ -n "$rev" ] || exit 0
+  mkdir -p "$dir/turns" && echo "$vcs $rev" >"$snap"
+  tell "turn('${root//\'/\'\'}')"
+  exit 0
+fi
+
+# In the Herdr desktop app, an agent's tab without a Neovim gets one above the agent (about
+# 75/25), opened at FILE LINE; its follow mode and turn diff take over from there.
+open_beside() {
+  [ -n "${HC_TERMINAL_ID:-}" ] && [ "${HERDR_ENV:-}" != 1 ] && command -v herdr-app >/dev/null || return 0
+  local file=$1 line=$2 tab id pane new nt t out a b
+  tab=$(herdr-app ls 2>/dev/null | jq -c --arg t "$HC_TERMINAL_ID" 'first(.spaces[].tabs[] | select(any(.terminals[]; .terminal == $t))) // empty')
+  [ -n "$tab" ] || return 0
+  for t in $(jq -r '.terminals[].terminal' <<<"$tab"); do
+    [ "$(hc get "$t" --json 2>/dev/null | jq -r '.foreground.name // empty')" = nvim ] && return 0
+  done
+  # One opener per tab while Neovim starts: a burst of edits must not open several.
+  id=$(jq -r .id <<<"$tab")
+  mkdir "$dir/opening-$id" 2>/dev/null || return 0
+  pane=$(jq -r --arg t "$HC_TERMINAL_ID" '.terminals[] | select(.terminal == $t) | .pane' <<<"$tab")
+  out=$(herdr-app do pane.split --pane "$pane" --direction down \
+    --argv "$(jq -nc --arg f "$file" --arg l "+${line:-1}" '["nvim", $l, $f]')")
+  new=$(jq -r '.pane // empty' <<<"$out") nt=$(jq -r '.terminal // empty' <<<"$out")
+  if [ -n "$new" ]; then
+    herdr-app do pane.swap --pane "$new" --target "$pane" >/dev/null # Neovim on top, the agent below
+    # About 75/25: Herdr reports rows, not sizes, so grow Neovim a step at a time until it has
+    # three quarters of them (needs the tab on screen; otherwise it stays half and half).
+    for _ in $(seq 25); do
+      a=$(hc get "$nt" --json 2>/dev/null | jq -r '.rows // 0') b=$(hc get "$HC_TERMINAL_ID" --json 2>/dev/null | jq -r '.rows // 0')
+      [ "$a" -gt 0 ] && [ "$b" -gt 0 ] && [ $((a * 4)) -lt $((3 * (a + b))) ] || break
+      herdr-app do pane.resize --pane "$new" --direction down --px 40 | grep -q '"ok"' || break
+      sleep 0.1
+    done
+  fi
+  sleep 15
+  rmdir "$dir/opening-$id"
+}
+
+# Shows FILE at LINE (0: its first change) in the following Neovims.
+follow() {
+  open_beside "$1" "$2" >/dev/null 2>&1 &
+  to_neovims "open('${1//\'/\'\'}', ${2:-0})"
+}
+
+# Shell commands (Claude's Bash tool) edit files too: the PreToolUse hook (--mark) notes the
+# time, the PostToolUse hook (--bash) follows the repo's files changed since.
+if [ "${1:-}" = "--mark" ] || [ "${1:-}" = "--bash" ]; then
+  json=$(cat)
+  mark="$dir/mark-$(jq -r '.session_id // "none"' <<<"$json")"
+  [ "$1" = "--mark" ] && { touch "$mark"; exit 0; }
+  [ -f "$mark" ] && cd "$(jq -r '.cwd // "."' <<<"$json")" 2>/dev/null || exit 0
+  root=$(jj root 2>/dev/null || git rev-parse --show-toplevel 2>/dev/null) || exit 0
+  # Only files git counts as the project's (not build output or gitignored scratch files that
+  # tests write), changed since the mark; at most 8. Read-only: no index refresh.
+  git -C "$root" --no-optional-locks -c core.fsmonitor=false status --porcelain -z --untracked-files=all 2>/dev/null |
+    tr '\0' '\n' | cut -c4- | while read -r rel; do
+      [ -f "$root/$rel" ] && [ "$root/$rel" -nt "$mark" ] && echo "$root/$rel"
+    done | head -n 8 | while read -r f; do follow "$f" 0; done
+  exit 0
+fi
+
+if [ $# -eq 0 ]; then
+  json=$(cat)
+  file=$(jq -r '.tool_input.file_path // .tool_input.notebook_path // empty' <<<"$json")
+  # Claude's Edit has no line number: find the first line of the new text in the file.
+  first=$(jq -r '.tool_input.new_string // .tool_input.edits[0].new_string // empty' <<<"$json" | head -n1)
+  line=""
+  [ -n "$first" ] && [ -f "$file" ] && line=$(grep -nF -m1 -- "$first" "$file" | cut -d: -f1)
+else
+  file=$1 line=${2:-}
+fi
+[ -n "$file" ] || exit 0
+follow "$file" "$line"
+exit 0

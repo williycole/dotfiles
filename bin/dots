@@ -342,6 +342,15 @@ cmd_adopt() {
     rel="${rel#"$HOME"/}"; rel="${rel#./}"
     local live="$HOME/$rel" dest="$REPO/copy/home/$rel"
     head_ "adopt $rel"
+    # A folder (a Herdr mod): every file in it, minus generated *.d.ts type files.
+    if [[ -d "$live" && ! -L "$live" ]]; then
+        local f
+        while IFS= read -r -d '' f; do
+            mkdir -p "$(dirname "$dest${f#"$live"}")"
+            cp -p "$f" "$dest${f#"$live"}" && act "captured ${f#"$HOME"/}" || bad "copy failed: $f"
+        done < <(find "$live" -type f ! -name '*.d.ts' ! -name .DS_Store -print0)
+        return 0
+    fi
     [[ -f "$live" ]] || { bad "not a regular file: $live"; return 1; }
     if [[ -L "$live" ]]; then
         warn "$rel is a symlink — it is already the repo file, nothing to adopt"
