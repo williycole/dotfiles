@@ -22,22 +22,7 @@ const inNeovim = (f) => /vim/i.test(panes().find((p) => p.pane === f.pane)?.prog
 // Neovim's diff: inline <-> side by side (nvim/lua/pde.lua, through its socket in ~/.cache/pde).
 const splitView = (f) => exec("nvim", ["--server", `${home()}/.cache/pde/${f.terminal}.sock`,
   "--remote-expr", "luaeval('vim.schedule(require(\"pde\").toggle_split) or 1')"]);
-// Plannotator code review of the tab's work; your notes go to the tab's agent.
-const tabAgent = (f) => panes().find((p) => p.tab === f.tab && p.terminal && (p.app || p.program?.agent));
 const failed = (title) => (e) => notify({ title, body: String(e?.message ?? e), level: "error" });
-const withAgent = (go) => (f) => {
-  const a = tabAgent(f);
-  if (!a) return notify({ title: "Review", body: "No agent in this tab", level: "warning" });
-  go(a).then((r) => r.code && failed("Review")({ message: r.stderr.trim() || r.stdout.trim() }), failed("Review"));
-};
-// In the browser (Guided Reviews and the rest): runs in a background hc terminal so it can
-// take as long as you like; whatever you send back (notes or an approval) goes to the agent.
-const REVIEW_SH = `msg=$(plannotator review --gate --json "$1" | jq -rRn '[inputs | fromjson? | objects | select(.decision)]
-  | last | select(. and .decision != "dismissed")
-  | if .decision == "approved" and .message == "" then "Code review: approved." else .message end')
-[ -n "$msg" ] && hc send "$2" "$msg"`;
-const reviewBrowser = withAgent((a) => exec("hc", ["run", "--bg", "--no-parent", "--rm", "--cwd", a.cwd ?? home(),
-  "--", "sh", "-c", REVIEW_SH, "review", a.cwd ?? ".", a.terminal]));
 const worktree = (action, size) => (f) =>
   openOverlay({ mod: "worktree", kind: "dialog", ...size, props: { space: f.space, folder: f.cwd ?? undefined, action } });
 
@@ -84,7 +69,7 @@ const GROUPS = [
     row("W", "new worktree", worktree("new", { width: 460, height: 280 }), ""),
     row("a", "review changes", popup("review"), "", "popup.review"),
     row("O", "open changed files", popup("changed"), ""),
-    row("A", "review in browser", reviewBrowser, ""),
+    row("A", "review in browser", popup("browser"), ""),
     row("d", "review doc", popup("doc"), ""),
     row("M", "comment on reply", popup("last"), ""),
     row("Y", "send / approve review", popup("submit"), ""),

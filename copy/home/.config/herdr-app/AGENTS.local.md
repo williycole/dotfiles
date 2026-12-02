@@ -66,11 +66,13 @@ agent, and browser-like rounds: `pde watch` (helper watch-<agent>) refreshes on 
 once notes are sent ("Sent ✓"), presses F (finish: archives sent notes) and q, so the next review
 starts clean (opening also finishes leftover sent notes). The TUI code review has no Approve, so
 ⌘↩ (keys.json popup.submit, the popup bar's button, leader Y) sends the notes or, with none,
-approves: `hc send` "Code review: approved." and quits. Plannotator's wrap default is in
-~/.config/plannotator-tui/config.toml (dotfiles copy set). Leader `a` = the Review popup (above). `A` runs browser `plannotator review --gate --json
-<agent's folder>` inside a background `hc run --bg` terminal (no 10-minute exec cap) and `hc send`s
-the message (notes, or "Code review: approved.") to the agent; dismissed sends nothing.
-Leader `r`/`R` stay rename tab/space.
+approves: `hc send` "Code review: approved." and quits. Browser (bar button, leader A,
+`pde browser`) runs `plannotator review --gate` in a background hc terminal and sends its answer
+to the agent. The popup bar sits on top and is drawn like Plannotator's header (terminal font,
+"Label (key)" buttons); keys stay in each program's own footer. Plannotator's wrap default is in
+~/.config/plannotator-tui/config.toml (dotfiles copy set). Leader `a` = the Review popup (above);
+the browser review's answer (notes, or "Code review: approved.") goes to the agent, dismissed sends
+nothing (a background hc terminal, so no 10-minute exec cap). Leader `r`/`R` stay rename tab/space.
 
 Saved in the dotfiles repo (~/Repos/personal/dotfiles, jj) as COPIES, not links: Herdr's live
 reload doesn't see edits made through a symlink (tested: file and folder links both go unnoticed),

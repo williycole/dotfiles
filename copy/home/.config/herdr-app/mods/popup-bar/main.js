@@ -1,9 +1,10 @@
-// The title bar of a popup (mods/popup): what it shows, how to leave, a close button. Closing
-// (✕, a click beside the popup, the same leader key) only hides it: the program keeps running.
+// The title bar of a popup (mods/popup), drawn like Plannotator's own header (terminal font,
+// "Label (key)" buttons): what it shows, Send / Approve and Browser for Plannotator, and Hide.
+// Hiding (Hide, a click beside the popup, the same key again) keeps the program running.
 
 import { View, div } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { props, theme, closeOverlay, shared, setShared, run } from "herdr";
+import { props, theme, closeOverlay, shared, setShared, run, settings } from "herdr";
 
 const OPEN = "popup.open";
 
@@ -20,18 +21,17 @@ export default class PopupBar extends View {
   render() {
     const t = theme();
     const { title, overlay, kind } = props() ?? {};
-    // Plannotator (Review, Review doc, Comment on reply): one button sends the notes or, with
-    // none, approves (popup.submit); leader A moves it to the browser, drafts and all.
-    const hint = (kind === "plannotator" ? "\u2318\u21a9 send, or approve with no notes \u00b7 \u2303\u2423 A in the browser \u00b7 " : "") + "q quits \u00b7 same key or \u2715 hides";
-    return h_flex().size_full().px(12).gap(8).items_center().bg(t.surface).border_t(1).border_color(t.border).text_size(12)
-      .child(div().font_semibold().text_color(t.foreground).child(title ?? ""))
+    const mono = String(settings().font_family ?? "JetBrainsMono Nerd Font");
+    const c = (n, fallback) => t[`ansi${n}`] ?? fallback;
+    // A button the way Plannotator draws its own: "Label (key)" on a raised box, terminal font.
+    const button = (id, label, key, color, click) => div().id(id).px(8).py(1).bg(t.raised ?? t.surface).text_color(color)
+      .cursor_pointer().hover((s) => s.bg(t.hover)).on_click(click).child(`${label} (${key})`);
+    return h_flex().size_full().px(14).gap(10).items_center().bg(t.background).font_family(mono).text_size(14)
+      .child(div().text_color(c(14, t.accent)).child(title ?? ""))
       .child(div().flex_1())
-      .child(div().text_color(t.dim).child(hint))
-      .when(kind === "plannotator", (el) => el.child(div().id("submit").px(8).py(2).rounded(5).text_color(t.ansi2 ?? t.accent).cursor_pointer()
-        .hover((s) => s.bg(t.hover)).on_click(() => run("popup.submit")).child("Send / Approve \u2318\u21a9")))
-      .child(div().id("close").px(8).py(2).rounded(5).text_color(t.muted).cursor_pointer()
-        .hover((s) => s.bg(t.hover).text_color(t.foreground))
-        .on_click(() => closeOverlay(overlay))
-        .child("✕"));
+      .when(kind === "plannotator", (el) => el
+        .child(button("submit", "Send / Approve", "\u2318\u21a9", t.foreground, () => run("popup.submit")))
+        .child(button("browser", "Browser", "\u2303\u2423 A", c(14, t.accent), () => run("popup.browser"))))
+      .child(button("close", "Hide", "\u2715", c(8, t.dim), () => closeOverlay(overlay)));
   }
 }

@@ -14,6 +14,7 @@
 #   pde files | search NVIM AGENT the programs behind those popups: yazi, or ripgrep + fzf.
 #   pde watch TERM                beside a Plannotator popup: refresh it, finish the round once sent.
 #   pde submit AGENT              the popup's one button (⌘↩): send the notes, or with none, approve.
+#   pde browser AGENT DIR         the same review in the browser; its answer goes to AGENT.
 set -u
 # Popups run in herdr-core's terminals, whose PATH may lack your own tools (herdr-app).
 export PATH="$HOME/.local/bin:$PATH"
@@ -151,6 +152,21 @@ watch() {
   done
 }
 
+# Plannotator's browser review of DIR (Guided Reviews, its own Approve), in a background
+# terminal so it can stay open as long as you like; what you send back (notes, or an approval)
+# goes to AGENT. Drafts carry over from the terminal review.
+browser() {
+  [ "$1" != - ] || { echo "no agent in this tab" >&2; return 1; }
+  hc run --bg --no-parent --no-notify --rm --cwd "$2" -- "$here/pde" browser-wait "$1" "$2" >/dev/null
+}
+browser_wait() {
+  local msg
+  msg=$(plannotator review --gate --json "$2" | jq -rRn '[inputs | fromjson? | objects | select(.decision)]
+    | last | select(. and .decision != "dismissed")
+    | if .decision == "approved" and .message == "" then "Code review: approved." else .message end')
+  [ -n "$msg" ] && hc send "$1" "$msg"
+}
+
 # The browser review's one button, for the tab's Plannotator (⌘↩): with notes, send them (E; the
 # watcher then finishes the round and quits); with none, approve: tell the agent and quit.
 submit() {
@@ -244,7 +260,8 @@ open() {
 
 cmd=${1:-}; shift || true
 case $cmd in
-  open | changed | base | edit | files | search | watch | submit | inline) "$cmd" "$@" ;;
+  open | changed | base | edit | files | search | watch | submit | browser | inline) "$cmd" "$@" ;;
+  browser-wait) browser_wait "$@" ;;
   open-changed) open_changed "$@" ;;
-  *) sed -n '2,16p' "$0"; exit 2 ;;
+  *) sed -n '2,17p' "$0"; exit 2 ;;
 esac
