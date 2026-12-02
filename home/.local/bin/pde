@@ -297,15 +297,21 @@ inbox() {
 }
 
 # The browser review's one button, for the tab's Plannotator (leader Y): with notes, send them (E; the
-# watcher then finishes the round and quits); with none, approve: tell the agent and quit.
+# watcher then finishes the round and quits); with none, approve: tell the agent and end the review.
+# hc presses keys and sends only after ~3 s without your own typing in that terminal (and a send
+# waits for a draft in the agent's prompt), so neither holds this up: E goes in the background,
+# and approving ends the review at once (nothing to lose: no notes) and sends in the background.
 submit() {
   local agent=$1 name="annotate-$1" n msg
   alive "$name" >/dev/null || { echo "no Plannotator open in this tab" >&2; return 1; }
   n=$(hc read "$name" 2>/dev/null | grep -oE '· [0-9]+ notes?' | tail -n 1 | grep -oE '[0-9]+')
-  if [ "${n:-0}" -gt 0 ]; then hc keys "$name" shift+e >/dev/null; echo "sent"; return 0; fi
+  if [ "${n:-0}" -gt 0 ]; then
+    nohup hc keys "$name" shift+e >/dev/null 2>&1 &
+    echo "sent"; return 0
+  fi
   case $(plannotator_kind "$name") in doc) msg="Plan review: approved." ;; last) msg="Reply review: approved." ;; *) msg="Code review: approved." ;; esac
-  hc send "$agent" "$msg" >/dev/null || return 1
-  hc keys "$name" q >/dev/null
+  hc kill "$name" >/dev/null 2>&1
+  nohup hc send "$agent" "$msg" >/dev/null 2>&1 &
   echo "approved"
 }
 

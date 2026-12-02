@@ -53,7 +53,8 @@ export default class Popup extends View {
     if (kind === "submit") {
       const shown = (shared(OPEN) ?? {}).plannotator;
       if (!shown) return;
-      if ((await pde(["submit", c.agent])) !== "approved") return;
+      // Sending waits until you've stopped typing in the review for ~3 s (hc's rule), so say so.
+      if ((await pde(["submit", c.agent])) === "sent") return notify({ title: "Sending notes", body: `To ${c.agent}, once you pause typing in the review.` });
       closeOverlay(shown);
       return notify({ title: "Approved", body: `Told ${c.agent} its review is approved.` });
     }

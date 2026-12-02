@@ -66,7 +66,11 @@ agent, and browser-like rounds: `pde watch` (helper watch-<agent>) refreshes on 
 once notes are sent ("Sent ✓"), presses F (finish: archives sent notes) and q, so the next review
 starts clean (opening also finishes leftover sent notes). The TUI code review has no Approve, so
 the popup bar's Send / Approve button (or leader Y) sends the notes or, with none,
-approves: `hc send` "Code review: approved." and quits. No cmd-enter: AeroSpace owns it (launcher
+approves: ends the review (hc kill, nothing to lose) and `hc send`s "Code review: approved." in
+the background. hc keys / hc send wait until ~3 s after the person's last key in that terminal
+(core quiet pause, measured 2.7 s; not settable per call), so keep them off the UI's critical path.
+ctrl+h / ctrl+l in the review (mods/nav): Files tree <- diff -> notes column, by its footer
+("esc diff" Files, "tab diff" notes) pressing its own f / tab / esc; same quiet-pause lag. No cmd-enter: AeroSpace owns it (launcher
 mode). `hc keys` types a capital as lowercase: press E / F as shift+e / shift+f. Its yes/no
 questions (the bottom line's "send notes ... before quitting? y send · n quit · esc cancel") show
 as a centered dialog: `pde watch` sees the line, `pde ask TERM LINE` writes ~/.cache/pde/ask.json
