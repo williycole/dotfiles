@@ -67,8 +67,9 @@ once notes are sent ("Sent ✓"), presses F (finish: archives sent notes) and q,
 starts clean (opening also finishes leftover sent notes). The TUI code review has no Approve, so
 ⌘↩ (keys.json popup.submit, the popup bar's button, leader Y) sends the notes or, with none,
 approves: `hc send` "Code review: approved." and quits. Browser (bar button, leader A,
-`pde browser`) runs `plannotator review --gate` in a background hc terminal and sends its answer
-to the agent. The popup bar sits on top and is drawn like Plannotator's header (terminal font,
+`pde browser`): if a Plannotator browser review is already open on the repo (the agent's own, or an
+earlier A; `pde review-url` finds the newest by its server's cwd and port), it opens that one;
+else runs `plannotator review --gate` in a background hc terminal and sends its answer to the agent. The popup bar sits on top and is drawn like Plannotator's header (terminal font,
 "Label (key)" buttons); keys stay in each program's own footer. Plannotator's wrap default is in
 ~/.config/plannotator-tui/config.toml (dotfiles copy set). Leader `a` = the Review popup (above);
 the browser review's answer (notes, or "Code review: approved.") goes to the agent, dismissed sends

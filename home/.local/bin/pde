@@ -14,7 +14,8 @@
 #   pde files | search NVIM AGENT the programs behind those popups: yazi, or ripgrep + fzf.
 #   pde watch TERM                beside a Plannotator popup: refresh it, finish the round once sent.
 #   pde submit AGENT              the popup's one button (⌘↩): send the notes, or with none, approve.
-#   pde browser AGENT DIR         the same review in the browser; its answer goes to AGENT.
+#   pde browser AGENT DIR         the same review in the browser; its answer goes to AGENT. One the
+#                                 agent already opened on that repo shows instead (pde review-url DIR).
 set -u
 # Popups run in herdr-core's terminals, whose PATH may lack your own tools (herdr-app).
 export PATH="$HOME/.local/bin:$PATH"
@@ -156,8 +157,30 @@ watch() {
 # terminal so it can stay open as long as you like; what you send back (notes, or an approval)
 # goes to AGENT. Drafts carry over from the terminal review.
 browser() {
+  local url
   [ "$1" != - ] || { echo "no agent in this tab" >&2; return 1; }
+  # The agent (or this key, earlier) already has one open on this repo: show that one instead
+  # of a second, so your answer still goes back to whoever is waiting for it.
+  if url=$(review_url "$2"); then open "$url"; return 0; fi
   hc run --bg --no-parent --no-notify --rm --cwd "$2" -- "$here/pde" browser-wait "$1" "$2" >/dev/null
+}
+
+# The newest Plannotator browser review open on DIR's repo, as its address. Its server runs in
+# the folder it reviews (an agent's may outlive the shell that started it, so it isn't found
+# through the agent's processes).
+review_url() {
+  local root p cwd port age best="" best_age=""
+  root=$(cd "$1" 2>/dev/null && { jj root 2>/dev/null || git rev-parse --show-toplevel 2>/dev/null; }) || return 1
+  for p in $(pgrep -f 'plannotator (review|annotate)'); do
+    cwd=$(lsof -a -p "$p" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')
+    case "$cwd/" in "$root"/*) ;; *) continue ;; esac
+    port=$(lsof -a -p "$p" -iTCP -sTCP:LISTEN -P -n 2>/dev/null | awk 'NR > 1 { sub(/.*:/, "", $9); print $9; exit }')
+    [ -n "$port" ] || continue
+    # ps's etime is [[dd-]hh:]mm:ss; the smallest is the newest.
+    age=$(ps -o etime= -p "$p" | awk '{ n = split($1, a, /[-:]/); s = a[n] + 60 * a[n-1]; if (n > 2) s += 3600 * a[n-2]; if (n > 3) s += 86400 * a[n-3]; print s }')
+    if [ -z "$best_age" ] || [ "$age" -lt "$best_age" ]; then best="http://localhost:$port" best_age=$age; fi
+  done
+  [ -n "$best" ] && echo "$best"
 }
 browser_wait() {
   local msg
@@ -261,7 +284,8 @@ open() {
 cmd=${1:-}; shift || true
 case $cmd in
   open | changed | base | edit | files | search | watch | submit | browser | inline) "$cmd" "$@" ;;
+  review-url) review_url "$@" ;;
   browser-wait) browser_wait "$@" ;;
   open-changed) open_changed "$@" ;;
-  *) sed -n '2,17p' "$0"; exit 2 ;;
+  *) sed -n '2,18p' "$0"; exit 2 ;;
 esac
