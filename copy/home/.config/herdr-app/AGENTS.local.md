@@ -5,63 +5,37 @@ Layout `pde` (layouts/pde.json) is the daily driver: a copy of stefanoginella/he
 cmd-shift-l switches. Theme `themes/kanagawa-wave.json` and font JetBrainsMono Nerd Font are set
 in settings.json (matches Ghostty).
 
-Shape: each tab = Neovim pane (left) + agent chat pane (Claude Code or pi, right). The right
-"flip slot" (mod `flip`, view from the layout: panel hidden = Chat) swaps Chat / Files / Git /
-Diff / Search by zooming Neovim and showing the `panel` stack. git-diff lives in that stack.
+Shape: each tab = Neovim (the editor) + an agent chat (Claude Code or pi). Mod `view` shows them
+one at a time, full size, by default (Herdr's pane zoom; a tab starts that way the first time it
+shows). Leader `s` (`view.cycle`) goes side by side > stacked > one at a time: the chat terminal is
+parked and kept again right of / below Neovim, since Herdr can't turn a split. Each tab keeps its
+own (shared `view.modes`). `view.editor` / `view.chat`: tab bar Editor / Chat, ctrl-cmd-1 (chat),
+leader c. Everything else is a popup (below): no side panels, no Files sidebar.
 
-Our mods: `flip`, `leader` (ctrl+space which-key popup; key table GROUPS in main.js), `goto`
-(cmd-g / leader g: agents and terminals by space), `nav` (ctrl+hjkl Neovim<->pane, 0px block),
-`session-clock` (status bar), `gcal` (ctrl-cmd-c opens Google Calendar in a Chrome app window).
-`mods/git-panel` + `mods/git-diff` refuse git writes in jj repos (git-guard.js). `spaces-sidebar`
-shows jj bookmark/status (jj.js).
+Our mods: `view`, `popup` + `popup-bar`, `leader` (ctrl+space which-key popup; key table GROUPS in
+main.js), `goto` (cmd-g / leader g: agents and terminals by space), `nav` (ctrl+hjkl Neovim<->pane,
+0px block), `session-clock` (status bar), `gcal` (ctrl-cmd-c opens Google Calendar in a Chrome app
+window), `nvim-diff` (leader D / ctrl-cmd-d: red/green on or off in every Neovim). `spaces-sidebar`
+shows jj bookmark/status (jj.js). The tab bar (`tabs-names`) shows Editor, Chat, then the Files,
+Git, Review and Search popups.
 
 Outside this folder (dotfiles repo ~/Repos/personal/dotfiles, jj; per-file symlinks):
-- nvim `lua/follow.lua`: follow mode (agent edits open as buffers), turn diff (mini.diff source),
-  send-to-chat; keys in `lua/config/keymaps.lua` (<leader>aF, <leader>ba, <leader>gT) and
-  `lua/plugins/my-overrides.lua` (sidekick <leader>at/af/av -> chat pane in Herdr desktop only).
+- nvim `lua/pde.lua`, the editor's half: socket `~/.cache/pde/<HC_TERMINAL_ID>.sock` (Herdr reaches
+  it through `pde`); `edit(file, line)`; `open_changed()` (<leader>gO, leader O); "N more changed"
+  in lualine; red/green = mini.diff source "changed" against `pde base` (uncommitted work, else the
+  last change), shown inline the first time; `toggle_inline`; `<leader>gv` inline <-> side by side
+  (also leader v while Neovim is focused); send-to-chat (sidekick <leader>at/af/av in
+  my-overrides.lua). A Neovim keeps the module it started with: restart it after changes.
+- nvim `lua/config/autocmds.lua`: live reload (one fs watcher per loaded file, `:h watch-file`).
 - nvim `lua/plugins/smart-splits-herdr-app.lua`: desktop backend for ctrl+hjkl.
-- `~/.local/bin/nvim-follow`: called by Claude hooks (~/.claude/settings.json PostToolUse
-  Edit|Write + UserPromptSubmit `--turn` + Bash PreToolUse `--mark` / PostToolUse `--bash`, which
-  follows repo files changed by shell commands) and pi `~/.pi/agent/extensions/nvim-follow.ts`.
-  An agent tab with no Neovim gets one opened on the agent's left at its first edit; buffers with
-  changes show the mini.diff overlay automatically (Cursor-style, red/green tints set in follow.lua).
-  Baseline = snapshot taken at a prompt only when none exists (<8h old); changes pile up across
-  prompts until `<leader>aA` (accept all, `nvim-follow --accept`). Herdr `ctrl-cmd-d` (mod
-  `nvim-diff`, leader `D`) toggles the inline diff in every Neovim (`nvim-follow --inline`).
-  Neovims started before a follow.lua change keep the old module until restarted.
-  `<leader>gv` toggles inline ↔ side-by-side (baseline in a read-only diff split on the left); also leader `v` (shown only while Neovim is focused; rows with a 4th `when(f)` element are conditional).
-  Each new prompt (`--turn`, every time, even when the baseline is kept) calls follow.lua
-  `new_turn(root)`: buffers follow opened in earlier rounds close (not unsaved or on-screen
-  ones), only in Neovims working in that repo (desktop: the agent's tab, `to_neovims`).
-  Auto-opened Neovim goes ABOVE the agent at ~75/25 (grown by pane.resize until 3/4 of rows).
-- Files live ONLY in the left sidebar: stack `sidebar-body` = `sidebar-lists` (Spaces + Agents)
-  or `sidebar-files` (file-explorer, props {side:"left"}); `flip.files` (tab bar Files button,
-  ctrl-cmd-2, leader f) toggles it. The right `panel-body` stack has changes/search/diff only.
-  (No tab strip: a stack `"header": "tabs"` string is rejected by 0.1.18; it wants a Header struct.)
-- The Files tree follows Neovim's current file: follow.lua writes it on BufEnter to
-  `~/.cache/nvim-follow/current-<terminal>`; file-explorer watches that folder
-  (`followNeovim`), expands to the file and puts the cursor on it without taking the keyboard.
-- In the desktop app an agent's edits reach only the Neovims in the agent's own tab
-  (nvim-follow `tab_neovims`, sockets `<terminal>.sock`); elsewhere every Neovim whose cwd holds
-  the file follows.
-  `--bash` follows only files `git status` lists (gitignored test scratch like tmp/ is skipped).
-- Splits default 50/50 (pde.json main/panel weights); flip `settle()` re-evens columns (one
-  share per shown pane + one for the panel) whenever the pane count changes.
-- Per tab: flip remembers each tab's view (shared `flip.views`); the git-diff slot keeps each
-  tab's diff (repo, source, file, row) in its localStorage `tabs` and reloads it on tab switch;
-  a tab with no diff gets its own repo's uncommitted changes (git-diff's feed). Diff keys:
-  j/k scroll, ctrl-d/ctrl-u half page, gg/G, J/K and ↑/↓ files (git-diff/keys.js).
-- Files keys (file-explorer/treekeys.js): j/k/↑/↓ move, l/→ expand or open in Neovim, Enter,
-  h/← collapse or parent, gg/G, Esc back. Files and Search keep per-tab state in memory (lost
-  on mod reload or app restart). `nav` binds ctrl+h/j/k/l inside the panel mods' own key
-  contexts (focused() still names Neovim while a panel has the keyboard); git-panel and
-  project-search are focusable so ctrl+l can enter them.
-- Neovim is the editor: in a tab with Neovim, file-explorer, go-to-file, project-search, git-diff
-  ("O") and editor-links open files there (each mod's `neovim.js` -> `nvim-follow --edit
-  <terminal>`; Neovim's socket is named after its HC_TERMINAL_ID). Without Neovim (or an old
-  Neovim with a pid-named socket) they fall back to the built-in file-editor.
+- `~/.local/bin/pde`: what Herdr asks of the shell. `open` (popup programs), `changed` / `base`
+  (the "changed" rule), `edit` (go-to-file and editor-links `neovim.js` run `pde edit <nvim> -
+  FILE LINE`; an unreachable Neovim fails and they fall back to file-editor), `open-changed`,
+  `inline`, `refresh`.
 - pi `~/.pi/agent/extensions/herdr-app-status.ts`: OSC 7501 status for the desktop app only;
   the Herdr TUI keeps its own pi integration.
+- No agent hooks: follow-me (nvim-follow, auto-open, turn snapshots, the Files tree following
+  Neovim) was removed in redesign step 3 (2026-12-02); open files update live instead.
 
 Popups (redesign step 1, 2026-12-01; plan in Inbox thread "PDE redesign: popups"): mod `popup` (0px
 block in pde.json) takes `popup.review|git|files|search|changed` (leader a, G, f, /, O) and shows a
@@ -70,12 +44,13 @@ terminal from `pde open` (dotfiles ~/.local/bin/pde) in a 96% dialog with mod `p
 run with the stand-in ~/.local/lib/pde/herdr-app (skips its fixed-size terminal.peek) + a
 `refresh-<agent>` helper pressing r when Plannotator says the diff changed (not while a note box is
 open). Git = jjui in jj repos, lazygit in git. Files = yazi --chooser-file, Search = rg + fzf; both
-open the pick in the tab's Neovim. New mods: write mod.json FIRST, or Herdr adds the mod to the
+open the pick in the tab's Neovim. Also on the tab bar icons, ctrl-cmd-2..5 (files, git, review,
+search) and cmd-shift-f (search). New mods: write mod.json FIRST, or Herdr adds the mod to the
 layout's root row as a 320px panel.
 
-Plannotator (leader `A`, mods/leader/main.js): `a` runs `plannotator-tui hc review
---terminal <tab's agent>` (plannotator-tui >= 0.11, keyboard code review in a split; it reviews the
-agent terminal's repo, notes go to that agent). `A` runs browser `plannotator review --gate --json
+Plannotator: its TUI handles everything it was built for (what to review, chains of commits via
+Space marks in its pick list, viewed files, notes); ours only adds the bigger popup, delivery to the
+agent and auto-refresh. Leader `a` = the Review popup (above). `A` runs browser `plannotator review --gate --json
 <agent's folder>` inside a background `hc run --bg` terminal (no 10-minute exec cap) and `hc send`s
 the message (notes, or "Code review: approved.") to the agent; dismissed sends nothing.
 Leader `r`/`R` stay rename tab/space.
@@ -84,9 +59,9 @@ Saved in the dotfiles repo (~/Repos/personal/dotfiles, jj) as COPIES, not links:
 reload doesn't see edits made through a symlink (tested: file and folder links both go unnoticed),
 so the user-owned files (layouts/pde.json, keys.json, settings.json, themes/kanagawa-wave.json,
 this file, every mod not in installed.json) live in `copy/home/.config/herdr-app/`. Edit here as
-usual, then save back with `just adopt path=.config/herdr-app/mods/<name>` (folders work; *.d.ts
+usual, then save back with `just adopt .config/herdr-app/mods/<name>` (folders work; *.d.ts
 skipped) or the file's path; `just status` lists files that differ. `just copy` only overwrites
-a live file when the repo copy is newer. ~/.claude/settings.json (nvim-follow hooks) is in
+a live file when the repo copy is newer. ~/.claude/settings.json is in
 `copy/home/.claude/` for the same reason (Claude Code rewrites it).
 
 AeroSpace owns cmd-b, cmd-m, cmd-q, cmd-left/right and cmd-shift-alt-arrows: never bind those here.

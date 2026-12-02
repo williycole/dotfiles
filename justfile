@@ -220,9 +220,9 @@ perms:
 external:
     @bash {{repo}}/bin/dots external
 
-# pull a live copy-set file back into the repo: just adopt path=.config/foo/bar
+# pull a live copy-set file back into the repo: just adopt .config/foo/bar
 adopt path='':
-    @test -n "{{path}}" || { echo "usage: just adopt path=<path relative to ~>"; exit 2; }
+    @test -n "{{path}}" || { echo "usage: just adopt <path relative to ~>"; exit 2; }
     @bash {{repo}}/bin/dots adopt {{path}}
 
 # dangling links pointing into the repo at files that no longer exist

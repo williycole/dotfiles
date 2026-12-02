@@ -13,7 +13,7 @@ context: |
   plists, VS Code) where a symlink cannot survive.
 
   `bin/dots` does the linking and `just` is the front door: `link`, `copy`, `perms`,
-  `sync` (dry run) / `sync-apply`, `adopt path=…`, `dots-doctor`. Package installs
+  `sync` (dry run) / `sync-apply`, `adopt <path>`, `dots-doctor`. Package installs
   are a SEPARATE recipe (`just install` → `bin/install-packages`) and never happen
   as a side effect of linking.
 

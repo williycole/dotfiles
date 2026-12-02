@@ -89,10 +89,7 @@
     "ctrl-cmd-l": "spotify-mini.like",
     "cmd-shift-u": "mod.open:agent-usage",
     "cmd-shift-h": "hide-names.toggle",
-    "cmd-z": "file-explorer.undo",
-    "cmd-shift-f": "project-search.toggle",
-    "f4": "project-search.next",
-    "shift-f4": "project-search.prev",
+    "cmd-shift-f": "popup.search",
     "cmd-alt-1": "agent.select:1",
     "cmd-alt-2": "agent.select:2",
     "cmd-alt-3": "agent.select:3",
@@ -106,11 +103,11 @@
     "ctrl-j": "nav.down",
     "ctrl-k": "nav.up",
     "ctrl-l": "nav.right",
-    "ctrl-cmd-1": "flip.chat",
-    "ctrl-cmd-2": "flip.files",
-    "ctrl-cmd-3": "flip.git",
-    "ctrl-cmd-4": "flip.diff",
-    "ctrl-cmd-5": "flip.search"
+    "ctrl-cmd-1": "view.chat",
+    "ctrl-cmd-2": "popup.files",
+    "ctrl-cmd-3": "popup.git",
+    "ctrl-cmd-4": "popup.review",
+    "ctrl-cmd-5": "popup.search"
   },
   "mod:file-editor": {
     "cmd-s": "file-editor.save",
@@ -145,16 +142,6 @@
     "ctrl-w": "file-editor.close",
     "cmd-shift-v": "file-editor.preview",
     "ctrl-shift-v": "file-editor.preview"
-  },
-  "mod:project-search": {
-    "alt-up": "project-search.older",
-    "alt-down": "project-search.newer"
-  },
-  "mod:project-search > Input": {
-    "cmd-shift-f": "project-search.toggle",
-    "down": "project-search.list",
-    "tab": "project-search.tab",
-    "shift-tab": "project-search.back-tab"
   },
   "mod:go-to-file > Input": {
     "up": "go-to-file.up",

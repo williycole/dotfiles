@@ -6,19 +6,27 @@
 #   pde changed DIR               every changed file in DIR's repo, one absolute path per line:
 #                                 what isn't committed, or with nothing uncommitted, the last change.
 #   pde base DIR                  the commit those files are compared with (Neovim's red/green).
-#   pde edit NVIM AGENT FILE [LINE]  open FILE in the tab's Neovim and focus it; no Neovim: start
+#   pde edit NVIM AGENT FILE [LINE]  open FILE in the tab's Neovim and show it; no Neovim: start
 #                                 one above the agent.
-#   pde open-changed NVIM AGENT DIR  open the changed files in the tab's Neovim (follow.lua
+#   pde open-changed NVIM AGENT DIR  open the changed files in the tab's Neovim (pde.lua
 #                                 open_changed, also <leader>gO there), or start one with them.
+#   pde inline                    red/green on or off in every Neovim (leader D).
 #   pde files | search NVIM AGENT the programs behind those popups: yazi, or ripgrep + fzf.
 #   pde refresh TERM              keep a Plannotator review fresh (runs beside it).
 set -u
-# Popups run in herdr-core's terminals, whose PATH may lack your own tools (herdr-app, nvim-follow).
+# Popups run in herdr-core's terminals, whose PATH may lack your own tools (herdr-app).
 export PATH="$HOME/.local/bin:$PATH"
 here=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 log="${XDG_STATE_HOME:-$HOME/.local/state}/pde.log" # what went wrong inside a popup, which has no screen left to show it
 mkdir -p "$(dirname "$log")"
-sock_dir="${XDG_RUNTIME_DIR:-$HOME/.cache}/nvim-follow" # Neovim's sockets (follow.lua)
+sock_dir="${XDG_RUNTIME_DIR:-$HOME/.cache}/pde" # Neovim's sockets (nvim/lua/pde.lua)
+
+# Runs pde.lua's CALL (`edit('a.lua', 3)`) in Neovim terminal NV, through its socket.
+nv_call() { [ -S "$sock_dir/$1.sock" ] && nvim --server "$sock_dir/$1.sock" --remote-expr "v:lua.require'pde'.$2" >/dev/null; }
+unreachable() { echo "Can't reach Neovim $1: restart it to pick up the new setup" >&2; return 1; }
+vimstr() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/''/g")"; } # a Vim string: ' doubled
+# Shows the tab's editor: one at a time it fills the tab (view mod); else it takes the keyboard.
+show_editor() { herdr-app do view.editor >/dev/null 2>&1 || herdr-app do pane.focus --terminal "$1" >/dev/null; }
 
 alive() { hc get "$1" --json 2>/dev/null | jq -er 'select(.state == "live") | .address'; }
 
@@ -64,23 +72,21 @@ nvim_above() {
   new=$(herdr-app do pane.split --pane "$pane" --direction down \
     --argv "$(printf '%s\n' nvim "$@" | jq -R . | jq -sc .)" | jq -r '.pane // empty')
   [ -n "$new" ] && herdr-app do pane.swap --pane "$new" --target "$pane" >/dev/null
+  herdr-app do view.editor >/dev/null 2>&1
 }
 
 edit() {
   local nv=$1 agent=$2 file=$3 line=${4:-0}
-  if [ "$nv" != - ] && nvim-follow --edit "$nv" "$file" "$line"; then
-    herdr-app do pane.focus --terminal "$nv" >/dev/null
-    return 0
-  fi
-  nvim_above "$agent" "+$line" "$file"
+  [ "$nv" = - ] && { nvim_above "$agent" "+$line" "$file"; return; }
+  nv_call "$nv" "edit($(vimstr "$file"), $line)" || unreachable "$nv" || return
+  show_editor "$nv"
 }
 
 open_changed() {
   local nv=$1 agent=$2 dir=$3 f files=()
-  if [ "$nv" != - ] && [ -S "$sock_dir/$nv.sock" ]; then
-    nvim --server "$sock_dir/$nv.sock" --remote-expr "v:lua.require'follow'.open_changed()" >/dev/null &&
-      herdr-app do pane.focus --terminal "$nv" >/dev/null
-    return
+  if [ "$nv" != - ]; then
+    nv_call "$nv" "open_changed()" || unreachable "$nv" || return
+    show_editor "$nv"; return
   fi
   while IFS= read -r f; do files+=("$f"); done < <(changed "$dir" | head -n 30)
   [ ${#files[@]} -gt 0 ] || { echo "No changed files" >&2; return 1; }
@@ -93,9 +99,15 @@ files() {
   yazi --chooser-file="$tmp"
   while IFS= read -r f || [ -n "$f" ]; do # yazi ends the last path without a newline
     [ -f "$f" ] || continue
-    if [ $first = 1 ]; then edit "$1" "$2" "$f" 0 2>>"$log"; first=0; else nvim-follow --edit "$1" "$f" 0 2>>"$log"; fi
+    if [ $first = 1 ]; then edit "$1" "$2" "$f" 0 2>>"$log"; first=0; else nv_call "$1" "edit($(vimstr "$f"), 0)"; fi
   done <"$tmp"
   rm -f "$tmp"
+}
+
+inline() {
+  local s
+  for s in "$sock_dir"/*.sock; do [ -S "$s" ] && nvim --server "$s" --remote-expr "v:lua.require'pde'.toggle_inline()" >/dev/null 2>&1; done
+  return 0
 }
 
 # fzf's ripgrep launcher: type to search the repo, the preview shows the line, Enter opens it.
@@ -155,7 +167,7 @@ open() {
 
 cmd=${1:-}; shift || true
 case $cmd in
-  open | changed | base | edit | files | search | refresh) "$cmd" "$@" ;;
+  open | changed | base | edit | files | search | refresh | inline) "$cmd" "$@" ;;
   open-changed) open_changed "$@" ;;
-  *) sed -n '2,14p' "$0"; exit 2 ;;
+  *) sed -n '2,15p' "$0"; exit 2 ;;
 esac

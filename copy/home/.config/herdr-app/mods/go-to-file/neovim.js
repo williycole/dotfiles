@@ -1,7 +1,6 @@
 // In a tab with Neovim, files open there instead of in the built-in editor
-// (~/.local/bin/nvim-follow --edit, ~/.config/nvim/lua/follow.lua). The same file is copied
-// into every mod that opens files: file-explorer, go-to-file, project-search, git-diff,
-// editor-links.
+// (~/.local/bin/pde edit, ~/.config/nvim/lua/pde.lua). The same file is copied into every
+// mod that opens files: go-to-file, editor-links.
 import { panes, exec, home, run } from "herdr";
 
 // Pictures and documents keep the built-in editor's preview: Neovim can't show them.
@@ -18,7 +17,7 @@ export function neovim(tab, on, path = "") {
 export async function openInNeovim(pane, path, line, focus) {
   if (focus) run("pane.focus", { pane: pane.pane });
   try {
-    const r = await exec(`${home()}/.local/bin/nvim-follow`, ["--edit", pane.terminal, path, String(line || 0)], { timeout: 5000 });
+    const r = await exec(`${home()}/.local/bin/pde`, ["edit", pane.terminal, "-", path, String(line || 0)], { timeout: 5000 });
     return r.code === 0;
   } catch {
     return false;

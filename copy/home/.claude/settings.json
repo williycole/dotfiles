@@ -72,16 +72,6 @@
             "async": true
           }
         ]
-      },
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "$HOME/.local/bin/nvim-follow --mark",
-            "timeout": 5
-          }
-        ]
       }
     ],
     "SessionEnd": [
@@ -214,37 +204,6 @@
           {
             "type": "command",
             "command": "$HOME/.claude/hooks/peon-prompt-gate.sh",
-            "timeout": 10
-          }
-        ]
-      },
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "$HOME/.local/bin/nvim-follow --turn",
-            "timeout": 10
-          }
-        ]
-      }
-    ],
-    "PostToolUse": [
-      {
-        "matcher": "Edit|Write|MultiEdit|NotebookEdit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "$HOME/.local/bin/nvim-follow",
-            "timeout": 5
-          }
-        ]
-      },
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "$HOME/.local/bin/nvim-follow --bash",
             "timeout": 10
           }
         ]

@@ -10,13 +10,13 @@ import { run, props, closeOverlay, openOverlay, focused, theme, panes, exec, hom
 // The whole key map. [key, label, action(f, key)]; `f` is focused() captured
 // when the popup opened, so pane/tab actions hit what you were looking at.
 const pane = (f) => (f.pane ? { pane: f.pane } : {});
-const flip = (view) => () => run(`flip.${view}`); // flip mod's nextCommand()
+const view = (cmd) => () => run(`view.${cmd}`); // view mod: editor and chat, one at a time or both
 const popup = (kind) => () => run(`popup.${kind}`); // popup mod: big centered Review, Git, Files, Search
 // Rows with a 4th element only show when it says so: here, while Neovim has the keyboard.
 const inNeovim = (f) => /vim/i.test(panes().find((p) => p.pane === f.pane)?.program?.key ?? "");
-// Neovim's diff: inline <-> side by side (follow.lua, through its socket in ~/.cache/nvim-follow).
-const splitView = (f) => exec("nvim", ["--server", `${home()}/.cache/nvim-follow/${f.terminal}.sock`,
-  "--remote-expr", "luaeval('vim.schedule(require(\"follow\").toggle_split) or 1')"]);
+// Neovim's diff: inline <-> side by side (nvim/lua/pde.lua, through its socket in ~/.cache/pde).
+const splitView = (f) => exec("nvim", ["--server", `${home()}/.cache/pde/${f.terminal}.sock`,
+  "--remote-expr", "luaeval('vim.schedule(require(\"pde\").toggle_split) or 1')"]);
 // Plannotator code review of the tab's work; your notes go to the tab's agent.
 const tabAgent = (f) => panes().find((p) => p.tab === f.tab && p.terminal && (p.app || p.program?.agent));
 const failed = (title) => (e) => notify({ title, body: String(e?.message ?? e), level: "error" });
@@ -52,12 +52,12 @@ const GROUPS = [
     ["z", "zoom pane", (f) => run("pane.zoom", pane(f))],
     ["y", "yazi", (f) => run("pane.split", { direction: "right", argv: ["yazi"], ...pane(f) })],
   ]],
-  ["Panels", [
+  ["View", [
     ["e", "sidebar", () => run("layout.toggle", { id: "sidebar" })],
-    ["c", "chat", flip("chat")],
+    ["c", "chat", view("chat")],
+    ["s", "one / side / stacked", view("cycle")],
     ["f", "files", popup("files")],
     ["G", "git / jj", popup("git")],
-    ["d", "diff", flip("diff")],
     ["D", "inline diff", () => run("mod.open", { name: "nvim-diff" })],
     ["v", "side by side / inline", splitView, inNeovim],
     ["/", "search", popup("search")],

@@ -35,49 +35,32 @@
           }
         },
         {
-          "id": "sidebar-body",
-          "type": "stack",
+          "id": "sidebar-lists",
+          "type": "column",
           "children": [
             {
-              "id": "sidebar-lists",
-              "type": "column",
-              "children": [
-                {
-                  "id": "spaces",
-                  "type": "block",
-                  "content": {
-                    "mod": "spaces-sidebar"
-                  },
-                  "size": {
-                    "weight": 1
-                  },
-                  "min": 90
-                },
-                {
-                  "id": "agents",
-                  "type": "block",
-                  "content": {
-                    "mod": "mark-agents-unread"
-                  },
-                  "size": {
-                    "weight": 1
-                  },
-                  "min": 90
-                }
-              ]
-            },
-            {
-              "id": "sidebar-files",
+              "id": "spaces",
               "type": "block",
               "content": {
-                "mod": "file-explorer",
-                "props": {
-                  "side": "left"
-                }
-              }
+                "mod": "spaces-sidebar"
+              },
+              "size": {
+                "weight": 1
+              },
+              "min": 90
+            },
+            {
+              "id": "agents",
+              "type": "block",
+              "content": {
+                "mod": "mark-agents-unread"
+              },
+              "size": {
+                "weight": 1
+              },
+              "min": 90
             }
-          ],
-          "active": "sidebar-lists"
+          ]
         },
         {
           "id": "sidebar-footer",
@@ -155,50 +138,6 @@
               "size": {
                 "weight": 50
               }
-            },
-            {
-              "id": "panel",
-              "type": "column",
-              "children": [
-                {
-                  "id": "panel-body",
-                  "type": "stack",
-                  "children": [
-                    {
-                      "id": "changes",
-                      "type": "block",
-                      "content": {
-                        "mod": "git-panel"
-                      }
-                    },
-                    {
-                      "id": "search",
-                      "type": "block",
-                      "content": {
-                        "mod": "project-search",
-                        "props": {}
-                      }
-                    },
-                    {
-                      "id": "diff",
-                      "type": "block",
-                      "content": {
-                        "mod": "git-diff",
-                        "props": {
-                          "slot": true
-                        }
-                      }
-                    }
-                  ],
-                  "active": "changes"
-                }
-              ],
-              "size": {
-                "weight": 50
-              },
-              "min": 280,
-              "max": 900,
-              "hidden": true
             }
           ],
           "padding": 8,
@@ -274,28 +213,10 @@
           "resizable": false
         },
         {
-          "id": "search-keys",
+          "id": "view",
           "type": "block",
           "content": {
-            "mod": "project-search",
-            "props": {
-              "keys": true,
-              "show": {
-                "stack": "panel-body",
-                "child": "search",
-                "panel": "panel"
-              }
-            }
-          },
-          "size": {
-            "px": 0
-          }
-        },
-        {
-          "id": "flip",
-          "type": "block",
-          "content": {
-            "mod": "flip"
+            "mod": "view"
           },
           "size": {
             "px": 0

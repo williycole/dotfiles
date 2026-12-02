@@ -172,9 +172,9 @@ return {
     opts = function(_, opts)
       opts.sections = opts.sections or {}
       opts.sections.lualine_z = { function() return os.date("%I:%M %p") end }
-      -- Changed files in this repo you haven't opened yet (lua/follow.lua; <leader>gO opens them).
+      -- Changed files in this repo you haven't opened yet (lua/pde.lua; <leader>gO opens them).
       opts.sections.lualine_x = opts.sections.lualine_x or {}
-      table.insert(opts.sections.lualine_x, 1, function() return require("follow").more_changed() end)
+      table.insert(opts.sections.lualine_x, 1, function() return require("pde").more_changed() end)
       return opts
     end,
   },
@@ -242,7 +242,7 @@ return {
     },
   },
   -- In the Herdr desktop app the chat is a Herdr pane, not sidekick's terminal: there,
-  -- sidekick's send keys paste into that pane instead (lua/follow.lua). The TUI keeps sidekick.
+  -- sidekick's send keys paste into that pane instead (lua/pde.lua). The TUI keeps sidekick.
   {
     "folke/sidekick.nvim",
     keys = function(_, keys)
@@ -251,7 +251,7 @@ return {
       end
       local send = function(opts)
         return function()
-          require("follow").send(opts)
+          require("pde").send(opts)
         end
       end
       local ours = { ["<leader>at"] = true, ["<leader>af"] = true, ["<leader>av"] = true }
@@ -265,11 +265,11 @@ return {
       })
     end,
   },
-  -- Red/green against all the work in progress (lua/follow.lua, `pde base`), else git.
+  -- Red/green against all the work in progress (lua/pde.lua, `pde base`), else git.
   {
     "nvim-mini/mini.diff",
     opts = function(_, opts)
-      opts.source = { require("follow").source, require("mini.diff").gen_source.git() }
+      opts.source = { require("pde").source, require("mini.diff").gen_source.git() }
     end,
   },
 }

@@ -16,9 +16,6 @@ function find(node, id) {
   return null;
 }
 
-// flip: what the slot shows: Chat while the panel is hidden, else the panel's child.
-const slotView = (panel, body) => (!panel || panel.hidden ? "chat" : body?.active === "changes" ? "git" : body?.active);
-
 // Same as the agents mod: drops a status glyph, keeps a leading bracket or quote.
 const clean = (s) => (s ?? "").replace(/^[^\p{L}\p{N}\p{Ps}\p{Pi}]+/u, "").replace(/^\[ [!.] \] /, "").trim();
 
@@ -57,9 +54,9 @@ export default class Tabs extends View {
   // names: the editor restores its files from localStorage keyed by { tab }.
   editorAction(tab, command) {
     const here = panes().filter(p => p.tab === tab);
-    // flip: in a tab with Neovim, Editor means Neovim: it takes the keyboard.
+    // view: in a tab with Neovim, Editor means Neovim (one at a time: it fills the tab).
     const nvim = here.find(p => p.program?.key === "nvim");
-    if (nvim && find(layout(), "flip")) return run("pane.focus", { pane: nvim.pane });
+    if (nvim && find(layout(), "view")) return run("view.editor");
     const editor = here.find(p => p.mod === "file-editor");
     if (editor) {
       if (command === "open-editor") return run("pane.focus", { pane: editor.pane });
@@ -75,11 +72,6 @@ export default class Tabs extends View {
   togglePanel(id) {
     const panel = find(layout(), "panel"), body = find(panel, "panel-body");
     if (!body) return;
-    // flip: the slot flips through the `flip` mod; the shown view clicked again goes back to Chat.
-    if (find(layout(), "flip")) {
-      const view = id === "changes" ? "git" : id;
-      return run(`flip.${view !== "chat" && view === slotView(panel, body) ? "chat" : view}`);
-    }
     if (id === "git") {
       const enabled = shared("workspace.panels") ?? ["files", "changes"];
       if (!enabled.includes("changes") || find(body, "changes")?.content?.mod !== "git-panel") return;
@@ -157,7 +149,8 @@ export default class Tabs extends View {
     const button = (id, label, action) => div().id(id).size(26).flex_none().flex().items_center().justify_center().rounded(6).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
       .on_mouse_down("left", stop).on_click(action).child(label);
     const allPanes = panes();
-    const flipZoomed = shared("flip.zoomed") ?? {};
+    // view: one at a time is a zoom in every tab, so the zoom mark (Z) would be on all of them.
+    const oneAtATime = Boolean(find(layout(), "view"));
     const editorOpen = allPanes.some(p => p.tab === selected && (p.mod === "file-editor" || (p.focused && p.program?.key === "nvim")));
     const item = (c, i) => {
       const lead = allPanes.find(p => p.tab === c.id && p.program?.agent) ?? allPanes.find(p => p.tab === c.id);
@@ -177,8 +170,7 @@ export default class Tabs extends View {
         })
         .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
         .when(Boolean(program?.icon), el => el.child(program.tint ? svg(program.icon).size(14).text_color(t.muted) : image(program.icon).size(14)))
-        // flip: a zoom the slot made isn't the person's: no Z for it.
-        .child(div().max_w(170).truncate().child(c.zoomed && !flipZoomed[c.id] ? `${name} Z` : name))
+        .child(div().max_w(170).truncate().child(c.zoomed && !oneAtATime ? `${name} Z` : name))
         .when(c.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
         .when(c.status === "blocked" || c.status === "done", el => el.child(div().size(6).rounded(3).bg(t[c.status])))
         .when(c.active, el => el.child(div().id(`close-${c.id}`).text_color(t.dim).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/pane/close.svg").size(12))));
@@ -193,8 +185,8 @@ export default class Tabs extends View {
     // names: the Power Tools panel has a Search child and Git in the Changes slot.
     const search = find(body, "search")?.content?.mod === "project-search";
     const git = find(body, "changes")?.content?.mod === "git-panel";
-    const flip = Boolean(find(root, "flip")), view = slotView(panel, body);
-    this.syncPanel(space, panel, body, flip ? [...enabled, "diff"] : enabled);
+    const views = Boolean(find(root, "view"));
+    this.syncPanel(space, panel, body, enabled);
     // names: Editor toggles a pane, while Files, Search and Git switch the side panel.
     const toolButton = (id, label, icon, on, click) => h_flex().id(id).h(26).px(8).gap(5).flex_none().items_center().rounded(6)
       .text_size(12).bg(on ? t.selected : t.chrome).text_color(on ? t.foreground : t.muted)
@@ -203,8 +195,9 @@ export default class Tabs extends View {
       const on = panel && !panel.hidden && body?.active === id;
       return toolButton(`panel-${id}`, label, icon, on, () => this.togglePanel(id));
     };
-    // flip: one icon per slot view; the shown one also has its name.
-    const flipButton = (v, label, icon) => toolButton(`flip-${v}`, view === v ? label : null, icon, view === v, () => this.togglePanel(v)).tooltip(label);
+    // view: Editor and Chat switch what the tab shows; Files, Git, Review and Search are popups.
+    const chatOn = allPanes.some(p => p.tab === selected && p.focused && (p.app || p.program?.agent));
+    const popupButton = (kind, label, icon) => toolButton(`popup-${kind}`, null, icon, false, () => run(`popup.${kind}`)).tooltip(label);
     return h_flex().size_full().min_w(0).px(10).pl(lightsPadding).gap(3).items_center().bg(t.chrome).border_b(1).border_color(t.border)
       .on_mouse_up("left", () => { this.pressed = null; })
       .on_scroll_wheel(e => this.wheel(e))
@@ -214,15 +207,15 @@ export default class Tabs extends View {
       .child(button("tab-new", "+", () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 })))
       .when(Boolean(this.hasEditor && selected), el => el.child(toolButton("toggle-editor", "Editor", "mods/workspace-chrome/square-pen.svg", editorOpen, () => this.editorAction(selected, "toggle-editor"))
         .mr(4).tooltip(editorOpen ? "Close this tab’s file editor" : "Open this tab’s file editor")))
-      .when(flip, el => el.child(h_flex().flex_none().gap(2)
-        .child(flipButton("chat", "Chat", "mods/flip/chat.svg"))
-        .child(flipButton("files", "Files", "mods/files/file.svg"))
-        .child(flipButton("git", "Git", "mods/changes/changes.svg"))
-        .child(flipButton("diff", "Diff", "mods/workspace-chrome/git-compare.svg"))
-        .child(flipButton("search", "Search", "mods/workspace-chrome/search.svg"))))
-      .when(!flip && enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
-      .when(!flip && search, el => el.child(panelButton("search", "Search", "mods/workspace-chrome/search.svg")))
-      .when(!flip && enabled.includes("changes"), el => el.child(panelButton("changes", git ? "Git" : "Changes", "mods/changes/changes.svg")))
+      .when(views, el => el.child(h_flex().flex_none().gap(2)
+        .child(toolButton("view-chat", "Chat", "mods/view/chat.svg", chatOn, () => run("view.chat")))
+        .child(popupButton("files", "Files", "mods/files/file.svg"))
+        .child(popupButton("git", "Git", "mods/changes/changes.svg"))
+        .child(popupButton("review", "Review", "mods/workspace-chrome/git-compare.svg"))
+        .child(popupButton("search", "Search", "mods/workspace-chrome/search.svg"))))
+      .when(!views && enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
+      .when(!views && search, el => el.child(panelButton("search", "Search", "mods/workspace-chrome/search.svg")))
+      .when(!views && enabled.includes("changes"), el => el.child(panelButton("changes", git ? "Git" : "Changes", "mods/changes/changes.svg")))
       .when(w?.buttons, el => el.child(button("minimize", w.platform === "windows" ? svg("mods/tabs-names/win-min.svg").size(16) : "−", () => run("window.minimize")))
         .child(button("maximize", w.platform === "windows" ? svg(`mods/tabs-names/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16) : "□", () => run("window.maximize")))
         .child(button("close-window", w.platform === "windows" ? svg("mods/tabs-names/win-close.svg").size(16) : svg("mods/pane/close.svg").size(13), () => run("window.close"))));
