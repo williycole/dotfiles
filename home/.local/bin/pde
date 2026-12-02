@@ -301,17 +301,25 @@ inbox() {
 # hc presses keys and sends only after ~3 s without your own typing in that terminal (and a send
 # waits for a draft in the agent's prompt), so neither holds this up: E goes in the background,
 # and approving ends the review at once (nothing to lose: no notes) and sends in the background.
+# Background means an hc terminal: Herdr ends whatever pde leaves running when it exits.
 submit() {
-  local agent=$1 name="annotate-$1" n msg
+  local agent=$1 name="annotate-$1" n msg what
   alive "$name" >/dev/null || { echo "no Plannotator open in this tab" >&2; return 1; }
   n=$(hc read "$name" 2>/dev/null | grep -oE '· [0-9]+ notes?' | tail -n 1 | grep -oE '[0-9]+')
   if [ "${n:-0}" -gt 0 ]; then
-    nohup hc keys "$name" shift+e >/dev/null 2>&1 &
+    hc run --bg --no-parent --no-notify --rm -- hc keys "$name" shift+e >/dev/null
     echo "sent"; return 0
   fi
-  case $(plannotator_kind "$name") in doc) msg="Plan review: approved." ;; last) msg="Reply review: approved." ;; *) msg="Code review: approved." ;; esac
+  # Name what was approved (its header: "Uncommitted · 5 files +112 −7"), so an agent waiting
+  # on more than one review knows which.
+  what=$(hc read "$name" 2>/dev/null | head -n 1 | sed -E 's/ · [0-9]+\/[0-9]+ viewed.*//; s/^ +//; s/ {2,}.*//')
+  case $(plannotator_kind "$name") in
+    doc) msg="Plan review: approved." ;;
+    last) msg="Reply review: approved." ;;
+    *) msg="Code review: approved${what:+ ($what)}." ;;
+  esac
   hc kill "$name" >/dev/null 2>&1
-  nohup hc send "$agent" "$msg" >/dev/null 2>&1 &
+  hc run --bg --no-parent --no-notify --rm -- hc send "$agent" "$msg" >/dev/null
   echo "approved"
 }
 
