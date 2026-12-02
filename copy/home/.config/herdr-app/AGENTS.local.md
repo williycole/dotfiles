@@ -12,8 +12,11 @@ parked and kept again right of / below Neovim, since Herdr can't turn a split. E
 own (shared `view.modes`). `view.editor` / `view.chat`: tab bar Editor / Chat, ctrl-cmd-1 (chat),
 leader c. Everything else is a popup (below): no side panels, no Files sidebar.
 
-Our mods: `view`, `popup` + `popup-bar`, `leader` (ctrl+space which-key popup; key table GROUPS in
-main.js), `goto` (cmd-g / leader g: agents and terminals by space), `nav` (ctrl+hjkl Neovim<->pane,
+Our mods: `view`, `popup` + `popup-bar`, `leader` (ctrl+space which-key popup drawn like Neovim's LazyVim
+which-key in Kanagawa colors: one list bottom-right, every shortcut with its keys.json key on the
+right, `m` = +spotify group, backspace back, ctrl+d/u scroll; key table GROUPS in main.js. Its
+frame:"none" popup is only as big as what it draws, so the root is sized to
+`window.viewport_size()` / zoom and the box is placed absolutely in that.), `goto` (cmd-g / leader g: agents and terminals by space), `nav` (ctrl+hjkl Neovim<->pane,
 0px block), `session-clock` (status bar), `gcal` (ctrl-cmd-c opens Google Calendar in a Chrome app
 window), `nvim-diff` (leader D / ctrl-cmd-d: red/green on or off in every Neovim). `spaces-sidebar`
 shows jj bookmark/status (jj.js). The tab bar (`tabs-names`) shows Editor, Chat, then the Files,
