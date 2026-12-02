@@ -65,8 +65,16 @@ Space marks in its pick list, viewed files, notes); ours adds the bigger popup, 
 agent, and browser-like rounds: `pde watch` (helper watch-<agent>) refreshes on disk changes and,
 once notes are sent ("Sent ✓"), presses F (finish: archives sent notes) and q, so the next review
 starts clean (opening also finishes leftover sent notes). The TUI code review has no Approve, so
-⌘↩ (keys.json popup.submit, the popup bar's button, leader Y) sends the notes or, with none,
-approves: `hc send` "Code review: approved." and quits. Browser (bar button, leader A,
+the popup bar's Send / Approve button (or leader Y) sends the notes or, with none,
+approves: `hc send` "Code review: approved." and quits. No cmd-enter: AeroSpace owns it (launcher
+mode). `hc keys` types a capital as lowercase: press E / F as shift+e / shift+f. Its yes/no
+questions (the bottom line's "send notes ... before quitting? y send · n quit · esc cancel") show
+as a centered dialog: `pde watch` sees the line, `pde ask TERM LINE` writes ~/.cache/pde/ask.json
+and opens mods/ask (Neovim's confirm look; the answer is that key pressed in TERM; Esc cancels;
+`ask.close` when the line goes away). Herdr ships its own mods/confirm (Confirm / Cancel for Herdr
+commands): leave it. Leader `:` (only while the Plannotator popup shows) takes a line number:
+`pde goto annotate-<agent> N` walks the review cursor there with j/k by reading the screen (it has
+no go-to-line), or the nearest line the diff shows. Browser (bar button, leader A,
 `pde browser`): if a Plannotator browser review is already open on the repo (the agent's own, or an
 earlier A; `pde review-url` finds the newest by its server's cwd and port), it opens that one;
 else runs `plannotator review --gate` in a background hc terminal and sends its answer to the agent. The popup bar sits on top and is drawn like Plannotator's header (terminal font,

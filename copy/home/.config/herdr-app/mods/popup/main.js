@@ -42,7 +42,7 @@ export default class Popup extends View {
   async go(kind) {
     const c = context();
     if (kind === "changed") return pde(["open-changed", c.nvim, c.agent, c.dir]);
-    // The Plannotator popup's one button (⌘↩, the bar's button, leader Y): with notes it sends them
+    // The Plannotator popup's one button (the bar's button, leader Y): with notes it sends them
     // (the watcher then finishes the round and quits), with none it approves. Only while it shows.
     // The same review in the browser (leader A, the bar's Browser button): hides this one.
     if (kind === "browser") {

@@ -8,7 +8,7 @@
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { run, props, closeOverlay, openOverlay, focused, theme, panes, exec, home, notify, settings, keys, shared } from "herdr";
+import { run, props, closeOverlay, openOverlay, focused, theme, panes, spaces, exec, home, notify, settings, keys, shared } from "herdr";
 
 // The whole key map: { key, label, go(f, key), when?(f), bind?, icon, group, kids? }. `f` is
 // focused() captured when the popup opened, so pane/tab actions hit what you were looking at.
@@ -23,6 +23,17 @@ const inNeovim = (f) => /vim/i.test(panes().find((p) => p.pane === f.pane)?.prog
 const splitView = (f) => exec("nvim", ["--server", `${home()}/.cache/pde/${f.terminal}.sock`,
   "--remote-expr", "luaeval('vim.schedule(require(\"pde\").toggle_split) or 1')"]);
 const failed = (title) => (e) => notify({ title, body: String(e?.message ?? e), level: "error" });
+// Plannotator's popup shows (mods/popup), and its terminal: annotate-<the tab's agent>.
+const reviewing = () => Boolean((shared("popup.open") ?? {}).plannotator);
+function annotate() {
+  const tab = spaces().find((s) => s.active)?.tabs.find((t) => t.active)?.id;
+  const agent = panes().find((p) => p.tab === tab && p.terminal && (p.app || p.program?.agent));
+  return agent && `annotate-${agent.terminal}`;
+}
+// Its review cursor to line N (pde goto: it has no "go to line" of its own).
+const goLine = (n) => exec(`${home()}/.local/bin/pde`, ["goto", annotate() ?? "-", n])
+  .then((r) => r.code ? failed("Go to line")(r.stderr.trim()) : r.stdout.trim() && notify({ title: "Go to line", body: r.stdout.trim() }))
+  .catch(failed("Go to line"));
 const worktree = (action, size) => (f) =>
   openOverlay({ mod: "worktree", kind: "dialog", ...size, props: { space: f.space, folder: f.cwd ?? undefined, action } });
 
@@ -73,6 +84,7 @@ const GROUPS = [
     row("d", "review doc", popup("doc"), ""),
     row("M", "comment on reply", popup("last"), ""),
     row("Y", "send / approve review", popup("submit"), ""),
+    row(":", "go to line", null, "\uf292", null, { when: reviewing, entry: true }),
   ]],
   ["Apps", "ansi3", [
     row("space", "palette", () => run("app.palette"), "", "app.palette"),
@@ -133,6 +145,7 @@ export default class Leader extends View {
   init(_props, cx) {
     this.f = focused() ?? {};
     this.group = null; // the open group's row (+spotify), or null for the top list
+    this.line = null; // after `:`, the line number typed so far
     this.scroll = ScrollHandle.new();
     this.handle = cx.focus_handle();
     this.handle.focus();
@@ -155,6 +168,14 @@ export default class Leader extends View {
 
   key(e, cx) {
     if (MODIFIER.has(e.key)) return;
+    // `:` then digits, Enter: Plannotator's review goes to that line. Anything else closes.
+    if (this.line !== null) {
+      cx.stop_propagation();
+      if (/^[0-9]$/.test(e.key_char ?? "")) this.line += e.key_char;
+      else if (e.key === "backspace") this.line = this.line ? this.line.slice(0, -1) : null;
+      else { const n = this.line; this.close(); if (e.key === "enter" && n) goLine(n); return; }
+      return cx.notify();
+    }
     const m = e.modifiers;
     if (m.control && (e.key === "d" || e.key === "u")) { cx.stop_propagation(); this.page(e.key); cx.notify(); return; }
     if (e.key === "backspace" && this.group) { cx.stop_propagation(); this.group = null; cx.notify(); return; }
@@ -163,6 +184,7 @@ export default class Leader extends View {
     const hit = find(this.rows(), k);
     if (hit || e.keystroke === "ctrl-space" || e.key === "escape") cx.stop_propagation();
     if (hit?.kids) { this.group = hit; cx.notify(); return; }
+    if (hit?.entry) { this.line = ""; cx.notify(); return; }
     this.close();
     hit?.go(this.f, k);
   }
@@ -186,7 +208,10 @@ export default class Leader extends View {
         .child(div().flex_1().min_w(24))
         .child(div().text_color(c(8, t.dim)).child(direct(r.bind, all)));
     const hint = (k, word) => h_flex().gap(5).child(div().text_color(c(4, t.accent)).child(k)).child(div().italic().text_color(c(8, t.dim)).child(word));
-    const title = "⌃␣" + (this.group ? ` ${this.group.key}` : "");
+    const title = "⌃␣" + (this.line !== null ? " :" : this.group ? ` ${this.group.key}` : "");
+    const entry = h_flex().h(ROW).items_center().child(div().text_color(c(4, t.accent)).child(":"))
+      .child(div().text_color(c(11, t.foreground)).child(this.line ?? "")).child(div().w(8).h(16).bg(t.foreground))
+      .child(div().pl(12).italic().text_color(c(8, t.dim)).child("go to line"));
     // Above the status bar; zen (view mod) hides it, so then lower.
     const box = v_flex().absolute().right(24).bottom(shared("view.zen") ? 16 : 44).max_h("75%").min_w(380)
       .bg(t.background).border(1).border_color(t.foreground).rounded(8).font_family(mono).text_size(14)
@@ -194,9 +219,11 @@ export default class Leader extends View {
       // The title tab on the top border, like which-key's.
       .child(div().absolute().top(-11).left(14).px(5).bg(t.chrome).font_family(mono).font_bold().text_color(c(13, t.dim)).child(title))
       .child(v_flex().id("leader-rows").flex_1().min_h(0).pt(12).px(12).font_family(mono).overflow_y_scroll().track_scroll(this.scroll)
-        .children(this.rows().map(line)))
+        .when(this.line !== null, (el) => el.child(entry)).when(this.line === null, (el) => el.children(this.rows().map(line))))
       .child(h_flex().flex_none().gap(14).px(12).py(6).font_family(mono).text_size(12)
-        .child(hint("esc", "close")).when(Boolean(this.group), (el) => el.child(hint("⌫", "back"))).child(hint("⌃D/⌃U", "scroll")));
+        .when(this.line !== null, (el) => el.child(hint("↩", "go")))
+        .child(hint("esc", "close")).when(Boolean(this.group) || this.line !== null, (el) => el.child(hint("⌫", "back")))
+        .when(this.line === null, (el) => el.child(hint("⌃D/⌃U", "scroll"))));
     return div().id("leader").w(win.width / z).h(win.height / z).relative().track_focus(this.handle)
       .on_key_down((e, cx) => this.key(e, cx))
       .on_mouse_down("left", () => this.close())

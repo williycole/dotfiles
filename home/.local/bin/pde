@@ -14,7 +14,9 @@
 #   pde inbox                     the Plannotator Inbox in its own app window (leader I).
 #   pde files | search NVIM AGENT the programs behind those popups: yazi, or ripgrep + fzf.
 #   pde watch TERM                beside a Plannotator popup: refresh it, finish the round once sent.
-#   pde submit AGENT              the popup's one button (⌘↩): send the notes, or with none, approve.
+#   pde submit AGENT              the popup's one button (leader Y): send the notes, or with none, approve.
+#   pde ask TERM LINE             TERM's one-line question ("quit? y yes · n no") as a dialog.
+#   pde goto TERM N               move Plannotator's review cursor to line N of its file (leader :).
 #   pde browser AGENT DIR         the same review in the browser; its answer goes to AGENT. One the
 #                                 agent already opened on that repo shows instead (pde review-url DIR).
 set -u
@@ -130,10 +132,12 @@ search() {
 # - the diff changed on disk: press its refresh key r once things settle, never while a note or
 #   the file filter has the keyboard (the key would land in your text);
 # - your notes went out ("Sent ✓", from E or submit below): that round is done, so finish it
-#   (F archives the sent notes; the next review starts clean) and quit.
+#   (F archives the sent notes; the next review starts clean) and quit;
+# - it asks something on its bottom line ("send notes ... before quitting? y send · n quit ·
+#   esc cancel"): ask in the middle of the window instead (pde ask, mods/ask).
 # Acts on changes only, not on what the screen showed when it started. Ends with the review.
 watch() {
-  local t=$1 screen had_disk=0 had_sent=0 disk sent
+  local t=$1 screen had_disk=0 had_sent=0 had_ask="" disk sent ask
   screen=$(hc read "$t" 2>/dev/null)
   grep -q "the diff changed on disk" <<<"$screen" && had_disk=1
   grep -q "Sent ✓" <<<"$screen" && had_sent=1
@@ -141,18 +145,106 @@ watch() {
     disk=0 sent=0
     grep -q "the diff changed on disk" <<<"$screen" && disk=1
     grep -q "Sent ✓" <<<"$screen" && sent=1
+    ask=$(grep -E '\? [a-z]+ [^·]+( · [a-z]+ [^·]+)+$' <<<"$screen" | tail -n 1 | sed 's/^ *//; s/ *$//')
     if [ $sent = 1 ] && [ $had_sent = 0 ]; then
-      hc keys "$t" F >/dev/null 2>&1; sleep 0.5; hc keys "$t" q >/dev/null 2>&1; return 0
+      hc keys "$t" shift+f >/dev/null 2>&1; sleep 0.5; hc keys "$t" q >/dev/null 2>&1; return 0
     fi
     if [ $disk = 1 ] && [ $had_disk = 0 ]; then
       sleep 0.5
       while hc read "$t" 2>/dev/null | grep -qE "esc cancels|esc clears"; do sleep 1; done
       hc keys "$t" r >/dev/null 2>&1
     fi
-    had_disk=$disk had_sent=$sent
+    if [ "$ask" != "$had_ask" ]; then
+      if [ -n "$ask" ]; then ask "$t" "$ask"; else herdr-app do ask.close >/dev/null 2>&1; fi
+    fi
+    had_disk=$disk had_sent=$sent had_ask=$ask
     sleep 0.4
   done
 }
+
+# A question a terminal program asks on one line ("quit? y send · n quit · esc cancel") as a
+# dialog in the middle of the window (mods/ask, Neovim's confirm style): its answer is the key
+# pressed in TERM. Any yes / no prompt can come through here.
+ask() {
+  jq -n --arg t "$1" --arg line "$2" '$line | capture("^(?<q>.*\\?) (?<rest>.*)$")
+    | { terminal: $t, question: .q, choices: (.rest | split(" · ") | map(capture("^(?<key>\\S+) (?<label>.+)$"))) }' \
+    >"$HOME/.cache/pde/ask.json" || return 1
+  herdr-app do mod.open --name ask >/dev/null
+}
+
+# Plannotator's review has no "go to line": walks its cursor (j / k, which move one screen row,
+# headers included) to line N of the file the cursor is in, the new side, by reading the screen.
+# A line the diff leaves out: the nearest one it shows. Leader `:` (mods/leader).
+# ponytail: reads Plannotator 0.15's screen layout (│ panes, ▎ cursor, "old new" gutters); a
+# Plannotator update that redraws it needs this redone.
+goto() {
+  local t=$1 n=$2 file="" out act="" k m was="" i screen last="" edge=0
+  [[ $n =~ ^[0-9]+$ ]] || { echo "not a line number: $n" >&2; return 1; }
+  for i in $(seq 40); do
+    screen=$(hc read "$t" 2>/dev/null) || { echo "no Plannotator review open in this tab" >&2; return 1; }
+    [ "$screen" = "$last" ] && { [ "$act" = down ] || [ "$act" = up ]; } && edge=1 # paging didn't move: the diff's top or bottom
+    out=$(LC_ALL=C awk -F'│' -v n="$n" -v file="$file" -v edge="$edge" "$goto_awk" <<<"$screen")
+    last=$screen
+    IFS=$'\t' read -r file act k m <<<"$out"
+    case $act in
+      at) return 0 ;;
+      lost) [ "$i" -gt 3 ] && { echo "no cursor in the diff: click a line, then try again" >&2; return 1; }
+        hc keys "$t" j >/dev/null ;;
+      move | near)
+        # The same screen after a move: the Files list had the keyboard (esc hands it back).
+        [ "$out" = "$was" ] && hc keys "$t" esc >/dev/null
+        if [ "$k" -lt 0 ]; then hc keys "$t" $(yes k | head -n "${k#-}") >/dev/null
+        elif [ "$k" -gt 0 ]; then hc keys "$t" $(yes j | head -n "$k") >/dev/null; fi
+        [ "$act" = near ] && { echo "line $n isn't in the diff: went to $m"; return 0; } ;;
+      down | up) hc keys "$t" "page$act" >/dev/null ;;
+      *) echo "can't read the review" >&2; return 1 ;;
+    esac
+    was=$out
+  done
+  echo "couldn't reach line $n" >&2; return 1
+}
+# One screen of the review in, `FILE<tab>ACTION<tab>ROWS<tab>LINE` out: at (on line n), move ROWS,
+# near ROWS LINE (n isn't in the diff), down / up (n is past the screen), lost (no cursor).
+goto_awk='
+function newnum(r,  x, a) {  # the new side line number a diff row shows, or ""
+  if (match(r, /^ *[0-9]+ +[0-9]+( |$)/)) { x = substr(r, 1, RLENGTH); sub(/^ +/, "", x); split(x, a, / +/); return a[2] }
+  if (match(r, /^ *[0-9]+\+/)) { x = substr(r, 1, RLENGTH - 1); gsub(/ /, "", x); return x }
+  if (r ~ /^ *[0-9]+ +−/) return ""          # removed (unified)
+  if (match(r, /^ *[0-9]+( |$)/)) { x = substr(r, 1, RLENGTH); gsub(/ /, "", x); return x } # split, new side
+  return ""
+}
+{ line[NR] = $0; d[NR] = NF > 1 ? $NF : $0 }
+END {
+  sec = 0; name[0] = ""; c = 0
+  for (i = 2; i < NR; i++) {
+    r = d[i]; if (substr(r, 1, 3) == "▎") r = substr(r, 4); else r = substr(r, 2)
+    if (index(line[i], "▎")) c = i
+    if (r ~ /^[^ 0-9@↪]/) {                   # a file header: path, then Modified +a −b
+      sec++; name[sec] = r; sub(/  +.*/, "", name[sec]); starts[sec] = 0; head[i] = 1
+    } else if (head[i - 1] && r ~ /^ *(···|@@)/) starts[sec] = 1  # its top, not the pinned copy
+    s[i] = sec; num[i] = newnum(r); blank[i] = (r ~ /^ *$/)
+  }
+  if (!c) { print file "\tlost"; exit }
+  if (file == "") file = name[s[c]]
+  lo = hi = ""; at = 0; last = 0; startvis = 0
+  for (i = 2; i < NR; i++) {
+    if (name[s[i]] != file) continue
+    if (starts[s[i]]) startvis = 1
+    if (!blank[i]) last = i
+    if (num[i] == "") continue
+    if (num[i] == n && (!at || (i - c) ^ 2 < (at - c) ^ 2)) at = i
+    if (lo == "" || num[i] + 0 < num[lo] + 0) lo = i
+    if (hi == "" || num[i] + 0 > num[hi] + 0) hi = i
+  }
+  endvis = edge || last < NR - 1            # the next file, or the end of the diff, shows below it
+  startvis = startvis || edge
+  if (at) { print file "\t" (at == c ? "at" : "move") "\t" (at - c); exit }
+  if (lo == "") { print file "\tlost"; exit }
+  if (n + 0 > num[hi] + 0) { if (endvis) print file "\tnear\t" (hi - c) "\t" num[hi]; else print file "\tdown"; exit }
+  if (n + 0 < num[lo] + 0) { if (startvis) print file "\tnear\t" (lo - c) "\t" num[lo]; else print file "\tup"; exit }
+  best = lo; for (i = 2; i < NR; i++) if (name[s[i]] == file && num[i] != "" && (num[i] - n) ^ 2 < (num[best] - n) ^ 2) best = i
+  print file "\tnear\t" (best - c) "\t" num[best]
+}'
 
 # Plannotator's browser review of DIR (Guided Reviews, its own Approve), in a background
 # terminal so it can stay open as long as you like; what you send back (notes, or an approval)
@@ -204,13 +296,13 @@ inbox() {
   open -na "Google Chrome" --args --app="$url" --window-size=1200,900
 }
 
-# The browser review's one button, for the tab's Plannotator (⌘↩): with notes, send them (E; the
+# The browser review's one button, for the tab's Plannotator (leader Y): with notes, send them (E; the
 # watcher then finishes the round and quits); with none, approve: tell the agent and quit.
 submit() {
   local agent=$1 name="annotate-$1" n msg
   alive "$name" >/dev/null || { echo "no Plannotator open in this tab" >&2; return 1; }
   n=$(hc read "$name" 2>/dev/null | grep -oE '· [0-9]+ notes?' | tail -n 1 | grep -oE '[0-9]+')
-  if [ "${n:-0}" -gt 0 ]; then hc keys "$name" E >/dev/null; echo "sent"; return 0; fi
+  if [ "${n:-0}" -gt 0 ]; then hc keys "$name" shift+e >/dev/null; echo "sent"; return 0; fi
   case $(plannotator_kind "$name") in doc) msg="Plan review: approved." ;; last) msg="Reply review: approved." ;; *) msg="Code review: approved." ;; esac
   hc send "$agent" "$msg" >/dev/null || return 1
   hc keys "$name" q >/dev/null
@@ -274,7 +366,7 @@ open() {
       [ -n "${t:-}" ] || { echo "Plannotator did not start" >&2; return 1; }
       # Start clean: notes sent in an earlier, unfinished round would still show; F archives them.
       for _ in $(seq 20); do hc read "$name" 2>/dev/null | grep -qE "Send|Sent|Copy" && break; sleep 0.25; done
-      hc read "$name" 2>/dev/null | grep -q "Sent ✓" && { hc keys "$name" F >/dev/null 2>&1; sleep 0.5; }
+      hc read "$name" 2>/dev/null | grep -q "Sent ✓" && { hc keys "$name" shift+f >/dev/null 2>&1; sleep 0.5; }
       hc kill "refresh-$agent" >/dev/null 2>&1 # the helper's name before it became watch-
       alive "watch-$agent" >/dev/null ||
         hc run --bg --no-parent --no-notify --rm --name "watch-$agent" -- "$here/pde" watch "$name" >/dev/null
@@ -297,9 +389,9 @@ open() {
 
 cmd=${1:-}; shift || true
 case $cmd in
-  open | changed | base | edit | files | search | watch | submit | browser | inline | inbox) "$cmd" "$@" ;;
+  open | changed | base | edit | files | search | watch | submit | browser | inline | inbox | goto | ask) "$cmd" "$@" ;;
   review-url) review_url "$@" ;;
   browser-wait) browser_wait "$@" ;;
   open-changed) open_changed "$@" ;;
-  *) sed -n '2,19p' "$0"; exit 2 ;;
+  *) sed -n '2,21p' "$0"; exit 2 ;;
 esac

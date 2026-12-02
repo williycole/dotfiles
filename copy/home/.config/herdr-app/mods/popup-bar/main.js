@@ -30,7 +30,7 @@ export default class PopupBar extends View {
       .child(div().text_color(c(14, t.accent)).child(title ?? ""))
       .child(div().flex_1())
       .when(kind === "plannotator", (el) => el
-        .child(button("submit", "Send / Approve", "\u2318\u21a9", t.foreground, () => run("popup.submit")))
+        .child(button("submit", "Send / Approve", "\u2303\u2423 Y", t.foreground, () => run("popup.submit")))
         .child(button("browser", "Browser", "\u2303\u2423 A", c(14, t.accent), () => run("popup.browser"))))
       .child(button("close", "Hide", "\u2715", c(8, t.dim), () => closeOverlay(overlay)));
   }
