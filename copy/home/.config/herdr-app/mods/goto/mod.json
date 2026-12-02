@@ -1,0 +1,8 @@
+{
+  "place": "none",
+  "title": "Go to",
+  "overlay": { "kind": "popup", "at": "top", "offset": 40, "width": 640, "height": 0.7 },
+  "palette": [
+    { "title": "Go to agent or terminal", "command": "mod.open", "args": { "name": "goto" }, "group": "Navigate", "words": "goto session navigator jump agents terminals panes blocked" }
+  ]
+}

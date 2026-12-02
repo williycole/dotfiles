@@ -1,0 +1,8 @@
+{
+  "place": "none",
+  "title": "Neovim inline diff",
+  "overlay": { "kind": "popup", "width": 1, "height": 1 },
+  "palette": [
+    { "title": "Toggle Neovim inline diff", "command": "mod.open", "args": { "name": "nvim-diff" }, "words": "diff overlay red green" }
+  ]
+}

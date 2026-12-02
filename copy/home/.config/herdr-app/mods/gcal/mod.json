@@ -1,0 +1,8 @@
+{
+  "place": "none",
+  "title": "Google Calendar",
+  "overlay": { "kind": "popup", "width": 1, "height": 1 },
+  "palette": [
+    { "title": "Google Calendar", "command": "mod.open", "args": { "name": "gcal" }, "words": "calendar meetings schedule" }
+  ]
+}
