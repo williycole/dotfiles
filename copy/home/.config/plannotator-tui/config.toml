@@ -1,0 +1,5 @@
+# Plannotator TUI: only what differs from its defaults (`plannotator-tui config` lists them all).
+
+[review]
+# Long lines wrap in the code review instead of running off the right edge (w toggles it).
+wrap = true
