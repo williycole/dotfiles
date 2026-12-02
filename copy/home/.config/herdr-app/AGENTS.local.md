@@ -55,8 +55,8 @@ open the pick in the tab's Neovim. Review doc (leader d) annotates the markdown 
 tab's Neovim (else the newest changed .md) and Comment on reply (leader M) the agent's recent
 messages (`pde` hands Plannotator the agent's transcript, found via ~/.claude*/sessions/<pid>.json,
 or it reads a stale profile). One Plannotator a tab (terminal annotate-<agent>): review, doc and
-reply share one popup, each key shows whichever is open, q there ends it. Leader I runs
-`plannotator inbox --open` (the Inbox in the browser). Also on the tab bar icons, ctrl-cmd-2..5 (files, git, review,
+reply share one popup, each key shows whichever is open, q there ends it. Leader I runs `pde inbox`: the Inbox in its own Chrome
+app window at its current address (`plannotator inbox --background`). Also on the tab bar icons, ctrl-cmd-2..5 (files, git, review,
 search) and cmd-shift-f (search). New mods: write mod.json FIRST, or Herdr adds the mod to the
 layout's root row as a 320px panel.
 

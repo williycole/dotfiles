@@ -88,7 +88,7 @@ const GROUPS = [
       row("l", "like", () => run("spotify-mini.like"), "", "spotify-mini.like"),
     ] }),
     row("C", "calendar", mod("gcal"), "", "mod.open:gcal"),
-    row("I", "inbox", () => exec(`${home()}/.local/bin/plannotator`, ["inbox", "--open"]).catch(failed("Inbox")), ""),
+    row("I", "inbox", () => exec(`${home()}/.local/bin/pde`, ["inbox"]).catch(failed("Inbox")), ""),
     row("u", "usage", mod("agent-usage"), "", "mod.open:agent-usage"),
     row("L", "layout", () => run("layout.switch"), "", "layout.switch"),
   ]],
