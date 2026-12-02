@@ -42,6 +42,15 @@ export default class Popup extends View {
   async go(kind) {
     const c = context();
     if (kind === "changed") return pde(["open-changed", c.nvim, c.agent, c.dir]);
+    // The Plannotator popup's one button (⌘↩, the bar's button, leader Y): with notes it sends them
+    // (the watcher then finishes the round and quits), with none it approves. Only while it shows.
+    if (kind === "submit") {
+      const shown = (shared(OPEN) ?? {}).plannotator;
+      if (!shown) return;
+      if ((await pde(["submit", c.agent])) !== "approved") return;
+      closeOverlay(shown);
+      return notify({ title: "Approved", body: `Told ${c.agent} its review is approved.` });
+    }
     if (!TITLES[kind]) return;
     const slot = PLANNOTATOR.has(kind) ? "plannotator" : kind;
     const open = shared(OPEN) ?? {};
@@ -51,9 +60,10 @@ export default class Popup extends View {
     if (shows !== kind) notify({ title: TITLES[shows] ?? "Plannotator", body: `Plannotator is already open in this tab. q there ends it, then try ${TITLES[kind]} again.` });
     const id = openOverlay({
       kind: "dialog", width: 0.96, height: 0.94,
+      // The bar under the program, next to where its own keys are listed.
       layout: { type: "column", children: [
-        { type: "block", size: { px: 30 }, content: { mod: "popup-bar", props: { title: TITLES[shows] ?? TITLES[kind], kind: slot } } },
         { type: "block", content: { terminal } },
+        { type: "block", size: { px: 30 }, content: { mod: "popup-bar", props: { title: TITLES[shows] ?? TITLES[kind], kind: slot } } },
       ] },
     });
     setShared(OPEN, { ...(shared(OPEN) ?? {}), [slot]: id }); // a dialog takes the keyboard itself

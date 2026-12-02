@@ -87,6 +87,7 @@ const GROUPS = [
     row("A", "review in browser", reviewBrowser, ""),
     row("d", "review doc", popup("doc"), ""),
     row("M", "comment on reply", popup("last"), ""),
+    row("Y", "send / approve review", popup("submit"), ""),
   ]],
   ["Apps", "ansi3", [
     row("space", "palette", () => run("app.palette"), "", "app.palette"),

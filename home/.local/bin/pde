@@ -12,7 +12,8 @@
 #                                 open_changed, also <leader>gO there), or start one with them.
 #   pde inline                    red/green on or off in every Neovim (leader D).
 #   pde files | search NVIM AGENT the programs behind those popups: yazi, or ripgrep + fzf.
-#   pde refresh TERM              keep a Plannotator review fresh (runs beside it).
+#   pde watch TERM                beside a Plannotator popup: refresh it, finish the round once sent.
+#   pde submit AGENT              the popup's one button (⌘↩): send the notes, or with none, approve.
 set -u
 # Popups run in herdr-core's terminals, whose PATH may lack your own tools (herdr-app).
 export PATH="$HOME/.local/bin:$PATH"
@@ -121,17 +122,46 @@ search() {
   edit "$1" "$2" "$PWD/$(cut -d: -f1 <<<"$hit")" "$(cut -d: -f2 <<<"$hit")" 2>>"$log"
 }
 
-# Plannotator notices changed files by itself ("the diff changed on disk"); this presses its
-# refresh key r once things settle, never while a note or the file filter has the keyboard
-# (the key would land in your text). Ends with the review.
-refresh() {
-  local t=$1
-  while alive "$t" >/dev/null; do
-    hc wait "$t" --output "the diff changed on disk" --timeout 600 >/dev/null 2>&1 || continue
-    sleep 0.5
-    while hc read "$t" 2>/dev/null | grep -qE "esc cancels|esc clears"; do sleep 1; done
-    hc keys "$t" r >/dev/null 2>&1
+
+# Runs beside a Plannotator popup (watch-<agent>) so it acts like the browser review:
+# - the diff changed on disk: press its refresh key r once things settle, never while a note or
+#   the file filter has the keyboard (the key would land in your text);
+# - your notes went out ("Sent ✓", from E or submit below): that round is done, so finish it
+#   (F archives the sent notes; the next review starts clean) and quit.
+# Acts on changes only, not on what the screen showed when it started. Ends with the review.
+watch() {
+  local t=$1 screen had_disk=0 had_sent=0 disk sent
+  screen=$(hc read "$t" 2>/dev/null)
+  grep -q "the diff changed on disk" <<<"$screen" && had_disk=1
+  grep -q "Sent ✓" <<<"$screen" && had_sent=1
+  while screen=$(hc read "$t" 2>/dev/null); do
+    disk=0 sent=0
+    grep -q "the diff changed on disk" <<<"$screen" && disk=1
+    grep -q "Sent ✓" <<<"$screen" && sent=1
+    if [ $sent = 1 ] && [ $had_sent = 0 ]; then
+      hc keys "$t" F >/dev/null 2>&1; sleep 0.5; hc keys "$t" q >/dev/null 2>&1; return 0
+    fi
+    if [ $disk = 1 ] && [ $had_disk = 0 ]; then
+      sleep 0.5
+      while hc read "$t" 2>/dev/null | grep -qE "esc cancels|esc clears"; do sleep 1; done
+      hc keys "$t" r >/dev/null 2>&1
+    fi
+    had_disk=$disk had_sent=$sent
+    sleep 0.4
   done
+}
+
+# The browser review's one button, for the tab's Plannotator (⌘↩): with notes, send them (E; the
+# watcher then finishes the round and quits); with none, approve: tell the agent and quit.
+submit() {
+  local agent=$1 name="annotate-$1" n msg
+  alive "$name" >/dev/null || { echo "no Plannotator open in this tab" >&2; return 1; }
+  n=$(hc read "$name" 2>/dev/null | grep -oE '· [0-9]+ notes?' | tail -n 1 | grep -oE '[0-9]+')
+  if [ "${n:-0}" -gt 0 ]; then hc keys "$name" E >/dev/null; echo "sent"; return 0; fi
+  case $(plannotator_kind "$name") in doc) msg="Plan review: approved." ;; last) msg="Reply review: approved." ;; *) msg="Code review: approved." ;; esac
+  hc send "$agent" "$msg" >/dev/null || return 1
+  hc keys "$name" q >/dev/null
+  echo "approved"
 }
 
 # Which Plannotator an annotate-<agent> terminal shows: review, doc (a file) or last (a reply).
@@ -163,6 +193,7 @@ doc_file() {
   changed "$dir" | grep -iE '\.(md|markdown|mdx)$' | tr '\n' '\0' | xargs -0 ls -t 2>/dev/null | head -n 1
 }
 
+
 # Prints the popup's terminal and what it shows ("t7 review").
 open() {
   local kind=$1 nv=$2 agent=$3 dir=$4 name t root argv
@@ -188,8 +219,12 @@ open() {
       (cd "$dir" 2>/dev/null; PATH="$here/../lib/pde:$PATH" plannotator-tui hc "${args[@]}" --terminal "$agent" >&2) || return 1
       for _ in $(seq 20); do t=$(alive "$name") && break; sleep 0.25; done
       [ -n "${t:-}" ] || { echo "Plannotator did not start" >&2; return 1; }
-      [ "$kind" = review ] && ! alive "refresh-$agent" >/dev/null &&
-        hc run --bg --no-parent --no-notify --rm --name "refresh-$agent" -- "$here/pde" refresh "$name" >/dev/null
+      # Start clean: notes sent in an earlier, unfinished round would still show; F archives them.
+      for _ in $(seq 20); do hc read "$name" 2>/dev/null | grep -qE "Send|Sent|Copy" && break; sleep 0.25; done
+      hc read "$name" 2>/dev/null | grep -q "Sent ✓" && { hc keys "$name" F >/dev/null 2>&1; sleep 0.5; }
+      hc kill "refresh-$agent" >/dev/null 2>&1 # the helper's name before it became watch-
+      alive "watch-$agent" >/dev/null ||
+        hc run --bg --no-parent --no-notify --rm --name "watch-$agent" -- "$here/pde" watch "$name" >/dev/null
       echo "$t $kind"; return 0 ;;
   esac
   name="$kind-${agent/#-/$nv}"
@@ -209,7 +244,7 @@ open() {
 
 cmd=${1:-}; shift || true
 case $cmd in
-  open | changed | base | edit | files | search | refresh | inline) "$cmd" "$@" ;;
+  open | changed | base | edit | files | search | watch | submit | inline) "$cmd" "$@" ;;
   open-changed) open_changed "$@" ;;
-  *) sed -n '2,15p' "$0"; exit 2 ;;
+  *) sed -n '2,16p' "$0"; exit 2 ;;
 esac

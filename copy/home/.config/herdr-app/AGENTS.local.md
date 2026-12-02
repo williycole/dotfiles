@@ -61,8 +61,13 @@ search) and cmd-shift-f (search). New mods: write mod.json FIRST, or Herdr adds 
 layout's root row as a 320px panel.
 
 Plannotator: its TUI handles everything it was built for (what to review, chains of commits via
-Space marks in its pick list, viewed files, notes); ours only adds the bigger popup, delivery to the
-agent and auto-refresh. Leader `a` = the Review popup (above). `A` runs browser `plannotator review --gate --json
+Space marks in its pick list, viewed files, notes); ours adds the bigger popup, delivery to the
+agent, and browser-like rounds: `pde watch` (helper watch-<agent>) refreshes on disk changes and,
+once notes are sent ("Sent ✓"), presses F (finish: archives sent notes) and q, so the next review
+starts clean (opening also finishes leftover sent notes). The TUI code review has no Approve, so
+⌘↩ (keys.json popup.submit, the popup bar's button, leader Y) sends the notes or, with none,
+approves: `hc send` "Code review: approved." and quits. Plannotator's wrap default is in
+~/.config/plannotator-tui/config.toml (dotfiles copy set). Leader `a` = the Review popup (above). `A` runs browser `plannotator review --gate --json
 <agent's folder>` inside a background `hc run --bg` terminal (no 10-minute exec cap) and `hc send`s
 the message (notes, or "Code review: approved.") to the agent; dismissed sends nothing.
 Leader `r`/`R` stay rename tab/space.
