@@ -7,10 +7,10 @@ in settings.json (matches Ghostty).
 
 Shape: each tab = Neovim (the editor) + an agent chat (Claude Code or pi). Mod `view` shows them
 one at a time, full size, by default (Herdr's pane zoom; a tab starts that way the first time it
-shows). Leader `s` (`view.cycle`) goes side by side > stacked > one at a time: the chat terminal is
+shows). Leader `S` (`view.cycle`) goes side by side > stacked > one at a time: the chat terminal is
 parked and kept again right of / below Neovim, since Herdr can't turn a split. Each tab keeps its
 own (shared `view.modes`). `view.editor` / `view.chat`: tab bar Editor / Chat, ctrl-cmd-1 (chat),
-leader c. Zen (leader Z, `view.zen`) hides the status bar and sidebar (status-row, sidebar) and
+leader t. Zen (leader Z, `view.zen`) hides the status bar and sidebar (status-row, sidebar) and
 shrinks the tab bar to a 30px empty strip (tabs-names draws nothing while shared `view.zen` is
 set): hidden outright, macOS's window buttons (root traffic_lights [12,16]) sat on the pane title.
 Shared `view.zen` = { hid, tabs: old px } to bring back exactly what was showing.
@@ -22,16 +22,16 @@ right, `m` = +spotify group, backspace back, ctrl+d/u scroll; key table GROUPS i
 frame:"none" popup is only as big as what it draws, so the root is sized to
 `window.viewport_size()` / zoom and the box is placed absolutely in that.), `goto` (cmd-g / leader g: agents and terminals by space), `nav` (ctrl+hjkl Neovim<->pane,
 0px block), `session-clock` (status bar), `gcal` (ctrl-cmd-c opens Google Calendar in a Chrome app
-window), `nvim-diff` (leader D / ctrl-cmd-d: red/green on or off in every Neovim). `spaces-sidebar`
+window), `nvim-diff` (leader i / ctrl-cmd-d: red/green on or off in every Neovim). `spaces-sidebar`
 shows jj bookmark/status (jj.js). The tab bar (`tabs-names`) shows Editor, Chat, then the Files,
 Git, Review and Search popups.
 
 Outside this folder (dotfiles repo ~/Repos/personal/dotfiles, jj; per-file symlinks):
 - nvim `lua/pde.lua`, the editor's half: socket `~/.cache/pde/<HC_TERMINAL_ID>.sock` (Herdr reaches
-  it through `pde`); `edit(file, line)`; `open_changed()` (<leader>gO, leader O); "N more changed"
+  it through `pde`); `edit(file, line)`; `open_changed()` (<leader>gO, leader o); "N more changed"
   in lualine; red/green = mini.diff source "changed" against `pde base` (uncommitted work, else the
   last change), shown inline the first time; `toggle_inline`; `<leader>gv` inline <-> side by side
-  (also leader v while Neovim is focused); send-to-chat (sidekick <leader>at/af/av in
+  (also leader V while Neovim is focused); send-to-chat (sidekick <leader>at/af/av in
   my-overrides.lua). A Neovim keeps the module it started with: restart it after changes.
 - nvim `lua/config/autocmds.lua`: live reload (one fs watcher per loaded file, `:h watch-file`).
 - nvim `lua/plugins/smart-splits-herdr-app.lua`: desktop backend for ctrl+hjkl.
@@ -69,7 +69,7 @@ Space marks in its pick list, viewed files, notes); ours adds the bigger popup, 
 agent, and browser-like rounds: `pde watch` (helper watch-<agent>) refreshes on disk changes and,
 once notes are sent ("Sent ✓"), presses F (finish: archives sent notes) and q, so the next review
 starts clean (opening also finishes leftover sent notes). The TUI code review has no Approve, so
-the popup bar's Send / Approve button (or leader Y) sends the notes or, with none,
+the popup bar's Send / Approve button (or leader ↩) sends the notes or, with none,
 approves: ends the review (hc kill, nothing to lose) and `hc send`s "Code review: approved." in
 the background. hc keys / hc send wait until ~3 s after the person's last key in that terminal
 (core quiet pause, measured 2.7 s; not settable per call), so keep them off the UI's critical path.
@@ -102,3 +102,11 @@ a live file when the repo copy is newer. ~/.claude/settings.json is in
 
 AeroSpace owns cmd-b, cmd-m, cmd-q, cmd-left/right and cmd-shift-alt-arrows: never bind those here.
 The Herdr TUI (~/.config/herdr) is separate and must stay untouched.
+
+ctrl+space menu (mods/leader) keys match the Herdr TUI's prefix keys (~/.config/herdr/config.toml
+plus Herdr's defaults): v / - split, x close, z zoom, c new tab, r rename tab, X close tab, 1-9 tab,
+h / l tabs, arrows pane, P rename pane, p / n agent, ⌥1-9 agent N, N new space, W rename space,
+D close space, G / O new / open worktree, w picker, s settings, e sidebar, y / Y yazi (split /
+tab), g goto, ? keys. Moved for that (desktop-only): chat t, view cycle S, git j, inline diff i,
+side by side V, open changed o, send / approve ↩. No desktop equivalent: detach, reload config,
+edit scrollback (E stays editor), resize mode, theme picker.

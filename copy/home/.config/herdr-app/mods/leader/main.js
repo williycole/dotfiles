@@ -3,7 +3,10 @@
 // bottom-right corner, `key -> icon label`, sorted the way which-key sorts. One keypress runs an
 // action and closes it; a group key (m: +spotify) opens its list, backspace goes back; Esc,
 // ctrl+space, a click beside it or any unknown key just closes it; ctrl+d / ctrl+u scroll.
-// Every Herdr shortcut has a row, with its direct key (from keys.json) on the right.
+// Every Herdr shortcut has a row, with its direct key (from keys.json) on the right. Keys match
+// the Herdr TUI's prefix keys (~/.config/herdr/config.toml and its defaults: v split, c new tab,
+// 1-9 tab, ⌥1-9 agent, W rename space, G / O new / open worktree...); what only this app has
+// sits on the keys left over.
 // Bind it in keys.json: "global": { "ctrl-space": "mod.open:leader" }.
 
 import { View, div } from "gpui-kit";
@@ -46,28 +49,38 @@ const GROUPS = [
     row("g", "goto", mod("goto"), "", "mod.open:goto"),
     row("h", "prev tab", () => run("tab.prev"), "", "tab.prev"),
     row("l", "next tab", () => run("tab.next"), "", "tab.next"),
-    row("t", "new tab", (f) => run("tab.new", { space: f.space }), "", "tab.new"),
+    row("c", "new tab", (f) => run("tab.new", { space: f.space }), "", "tab.new"),
     row("r", "rename tab", (f) => run("tab.rename", { id: f.tab }), "", "tab.rename"),
-    row("R", "rename space", (f) => run("space.rename", { id: f.space }), ""),
+    row("W", "rename space", (f) => run("space.rename", { id: f.space }), ""),
+    row("1-9", "tab N", (_f, k) => run("tab.select", { index: Number(k) }), "\uf2d0", "tab.select:1"),
+    row("X", "close tab", (f) => run("tab.close", { id: f.tab }), "\uf00d", "tab.close"),
+    row("N", "new space", () => run("space.new"), "\uf067", "space.new"),
+    row("D", "close space", (f) => run("space.close", { id: f.space }), "\uf00d", "space.close"),
     row("F", "go to file", mod("go-to-file"), "", "mod.open:go-to-file"),
-    row("P", "picker", mod("picker"), "", "mod.open:picker"),
+    row("w", "picker", mod("picker"), "", "mod.open:picker"),
   ]],
   ["Panes", "ansi6", [
-    row("|", "split right", (f) => run("pane.split", { direction: "right", ...pane(f) }), "", "pane.split:right"),
+    row("v", "split right", (f) => run("pane.split", { direction: "right", ...pane(f) }), "", "pane.split:right"),
     row("-", "split down", (f) => run("pane.split", { direction: "down", ...pane(f) }), "", "pane.split:down"),
     row("x", "close pane", (f) => run("pane.close", pane(f)), "", "pane.close"),
     row("z", "zoom pane", (f) => run("pane.zoom", pane(f)), "", "pane.zoom"),
     row("y", "yazi", (f) => run("pane.split", { direction: "right", argv: ["yazi"], ...pane(f) }), ""),
+    row("Y", "yazi in a new tab", (f) => run("tab.new", { space: f.space, argv: ["yazi"] }), "\uf07c"),
+    row("P", "rename pane", (f) => run("pane.rename", pane(f)), "\uf044", "pane.rename"),
+    row("left", "pane left", () => run("pane.go", { direction: "left" }), "\uf060", "pane.go:left"),
+    row("down", "pane below", () => run("pane.go", { direction: "down" }), "\uf063", "pane.go:down"),
+    row("up", "pane above", () => run("pane.go", { direction: "up" }), "\uf062", "pane.go:up"),
+    row("right", "pane right", () => run("pane.go", { direction: "right" }), "\uf061", "pane.go:right"),
   ]],
   ["View", "ansi2", [
     row("e", "sidebar", () => run("layout.toggle", { id: "sidebar" }), ""),
     row("E", "editor", view("editor"), "", "tabs-names.toggle-editor"),
-    row("c", "chat", view("chat"), "", "view.chat"),
-    row("s", "one / side / stacked", view("cycle"), ""),
+    row("t", "chat", view("chat"), "", "view.chat"),
+    row("S", "one / side / stacked", view("cycle"), ""),
     row("f", "files", popup("files"), "", "popup.files"),
-    row("G", "git / jj", popup("git"), "", "popup.git"),
-    row("D", "inline diff", mod("nvim-diff"), "", "mod.open:nvim-diff"),
-    row("v", "side by side / inline", splitView, "", null, { when: inNeovim }),
+    row("j", "git / jj", popup("git"), "", "popup.git"),
+    row("i", "inline diff", mod("nvim-diff"), "", "mod.open:nvim-diff"),
+    row("V", "side by side / inline", splitView, "", null, { when: inNeovim }),
     row("/", "search", popup("search"), "", "popup.search"),
     row("H", "hide names", () => run("hide-names.toggle"), "", "hide-names.toggle"),
     row("Z", "zen", view("zen"), ""),
@@ -75,20 +88,21 @@ const GROUPS = [
   ["Agents", "ansi5", [
     row("p", "prev agent", () => run("agent.prev"), "", "agent.prev"),
     row("n", "next agent", () => run("agent.next"), "", "agent.next"),
-    row("1-9", "agent N", (_f, k) => run("agent.select", { index: Number(k) }), "", "agent.select:1"),
-    row("o", "open worktree", worktree("open", { width: 560, height: 480 }), ""),
-    row("W", "new worktree", worktree("new", { width: 460, height: 280 }), ""),
+    row("⌥1-9", "agent N", (_f, k) => run("agent.select", { index: Number(k) }), "", "agent.select:1"),
+    row("O", "open worktree", worktree("open", { width: 560, height: 480 }), ""),
+    row("G", "new worktree", worktree("new", { width: 460, height: 280 }), ""),
     row("a", "review changes", popup("review"), "", "popup.review"),
-    row("O", "open changed files", popup("changed"), ""),
+    row("o", "open changed files", popup("changed"), ""),
     row("A", "review in browser", popup("browser"), ""),
     row("d", "review doc", popup("doc"), ""),
     row("M", "comment on reply", popup("last"), ""),
-    row("Y", "send / approve review", popup("submit"), ""),
+    row("enter", "send / approve review", popup("submit"), ""),
     row(":", "go to line", null, "\uf292", null, { when: reviewing, entry: true }),
   ]],
   ["Apps", "ansi3", [
     row("space", "palette", () => run("app.palette"), "", "app.palette"),
     row("?", "keys", () => run("app.help"), "", "app.help"),
+    row("s", "settings", () => run("app.settings"), "\uf013", "app.settings"),
     row("q", "quick actions", mod("quick-actions"), "", "mod.open:quick-actions"),
     row("m", "+spotify", null, "", null, { kids: [
       row("o", "open player", mod("spotify-mini"), "", "mod.open:spotify-mini"),
@@ -110,11 +124,14 @@ const TOP = GROUPS.flatMap(([, color, rows]) => rows.map((r) => ({ ...r, color, 
 
 const shown = (rows, f) => rows.filter((r) => !r.when || r.when(f));
 const find = (rows, k) => rows.find(({ key }) => key === k || (key === "1-9" && /^[1-9]$/.test(k)));
+// Named keys as which-key shows them.
+const SHOW = { space: "␣", enter: "↩", left: "←", right: "→", up: "↑", down: "↓" };
+const NAMED = new Set(["space", "enter", "left", "right", "up", "down"]);
 const MODIFIER = new Set(["shift", "control", "alt", "platform", "function", "capslock"]);
 
 // which-key's order: numbers, then letters (a before A), then symbols, then space, groups last.
 const rank = (r) => {
-  const c = r.key === "1-9" ? "1" : r.key === "space" ? " " : r.key[0];
+  const c = r.key === "1-9" ? "1" : r.key.length > 1 ? " " : r.key[0];
   const kind = /[0-9]/.test(c) ? 0 : /[a-z]/i.test(c) ? 1 : c === " " ? 3 : 2;
   return [r.kids ? 1 : 0, kind, c.toLowerCase(), c === c.toLowerCase() ? 0 : 1, r.key];
 };
@@ -137,7 +154,7 @@ function chord(k) {
 function direct(bind, all) {
   if (!bind) return "";
   const hit = all.find((k) => k.action === bind && !k.keys.includes(" ") && !/^(mod|terminal)/.test(k.section));
-  return hit ? chord(hit.keys) + (bind === "agent.select:1" ? "-9" : "") : "";
+  return hit ? chord(hit.keys) + (bind === "agent.select:1" || bind === "tab.select:1" ? "-9" : "") : "";
 }
 const ROW = 22; // px, for ctrl+d / ctrl+u
 
@@ -179,8 +196,12 @@ export default class Leader extends View {
     const m = e.modifiers;
     if (m.control && (e.key === "d" || e.key === "u")) { cx.stop_propagation(); this.page(e.key); cx.notify(); return; }
     if (e.key === "backspace" && this.group) { cx.stop_propagation(); this.group = null; cx.notify(); return; }
+    // ⌥1-9: agent N, as the TUI's focus_agent.
+    if (m.alt && !m.control && !m.platform && /^[1-9]$/.test(e.key)) {
+      cx.stop_propagation(); this.close(); run("agent.select", { index: Number(e.key) }); return;
+    }
     // ctrl/cmd/alt chords aren't leader keys: close and let them through.
-    const k = m.control || m.platform || m.alt ? "" : e.key === "space" ? "space" : (e.key_char ?? e.key);
+    const k = m.control || m.platform || m.alt ? "" : NAMED.has(e.key) ? e.key : (e.key_char ?? e.key);
     const hit = find(this.rows(), k);
     if (hit || e.keystroke === "ctrl-space" || e.key === "escape") cx.stop_propagation();
     if (hit?.kids) { this.group = hit; cx.notify(); return; }
@@ -201,7 +222,7 @@ export default class Leader extends View {
     const c = (n, fallback) => t[`ansi${n}`] ?? fallback;
     const line = (r) =>
       h_flex().h(ROW).flex_none().items_center().whitespace_nowrap()
-        .child(div().w(30).flex_none().text_color(c(4, t.accent)).child(r.key === "space" ? "␣" : r.key))
+        .child(div().w(30).flex_none().text_color(c(4, t.accent)).child(SHOW[r.key] ?? r.key))
         .child(div().w(22).flex_none().italic().text_color(c(8, t.dim)).child("→"))
         .child(div().w(22).flex_none().text_color(t[r.color] ?? t.accent).child(r.icon ?? "•"))
         .child(r.kids ? div().italic().text_color(c(5, t.accent)).child(r.label) : div().text_color(c(11, t.foreground)).child(r.label))

@@ -10,11 +10,11 @@
 #                                 one above the agent.
 #   pde open-changed NVIM AGENT DIR  open the changed files in the tab's Neovim (pde.lua
 #                                 open_changed, also <leader>gO there), or start one with them.
-#   pde inline                    red/green on or off in every Neovim (leader D).
+#   pde inline                    red/green on or off in every Neovim (leader i).
 #   pde inbox                     the Plannotator Inbox in its own app window (leader I).
 #   pde files | search NVIM AGENT the programs behind those popups: yazi, or ripgrep + fzf.
 #   pde watch TERM                beside a Plannotator popup: refresh it, finish the round once sent.
-#   pde submit AGENT              the popup's one button (leader Y): send the notes, or with none, approve.
+#   pde submit AGENT              the popup's one button (leader ↩): send the notes, or with none, approve.
 #   pde ask TERM LINE             TERM's one-line question ("quit? y yes · n no") as a dialog.
 #   pde goto TERM N               move Plannotator's review cursor to line N of its file (leader :).
 #   pde browser AGENT DIR         the same review in the browser; its answer goes to AGENT. One the
@@ -303,7 +303,7 @@ inbox() {
   open -na "Google Chrome" --args --app="$url" --window-size=1200,900
 }
 
-# The browser review's one button, for the tab's Plannotator (leader Y): with notes, send them (E; the
+# The browser review's one button, for the tab's Plannotator (leader ↩): with notes, send them (E; the
 # watcher then finishes the round and quits); with none, approve: tell the agent and end the review.
 # hc presses keys and sends only after ~3 s without your own typing in that terminal (and a send
 # waits for a draft in the agent's prompt), so neither holds this up: E goes in the background,

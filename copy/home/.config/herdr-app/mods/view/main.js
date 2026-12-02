@@ -1,6 +1,6 @@
 // Editor and chat: one at a time and full size by default, or both, side by side or stacked.
 //   view.editor / view.chat  show that one (one at a time), or move the keyboard there.
-//   view.cycle               one at a time > side by side > stacked > one at a time (leader s).
+//   view.cycle               one at a time > side by side > stacked > one at a time (leader S).
 //   view.zen                 the status bar and sidebar go and the tab bar becomes an empty strip
 //                            (macOS's window buttons sit there), so the editor or chat has the
 //                            window; again brings back what was showing (leader Z).
