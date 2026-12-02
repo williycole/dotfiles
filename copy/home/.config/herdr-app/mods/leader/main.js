@@ -74,6 +74,7 @@ const GROUPS = [
     row("v", "side by side / inline", splitView, "", null, { when: inNeovim }),
     row("/", "search", popup("search"), "", "popup.search"),
     row("H", "hide names", () => run("hide-names.toggle"), "", "hide-names.toggle"),
+    row("Z", "zen", view("zen"), ""),
   ]],
   ["Agents", "ansi5", [
     row("p", "prev agent", () => run("agent.prev"), "", "agent.prev"),
@@ -84,6 +85,8 @@ const GROUPS = [
     row("a", "review changes", popup("review"), "", "popup.review"),
     row("O", "open changed files", popup("changed"), ""),
     row("A", "review in browser", reviewBrowser, ""),
+    row("d", "review doc", popup("doc"), ""),
+    row("M", "comment on reply", popup("last"), ""),
   ]],
   ["Apps", "ansi3", [
     row("space", "palette", () => run("app.palette"), "", "app.palette"),
@@ -99,6 +102,7 @@ const GROUPS = [
       row("l", "like", () => run("spotify-mini.like"), "", "spotify-mini.like"),
     ] }),
     row("C", "calendar", mod("gcal"), "", "mod.open:gcal"),
+    row("I", "inbox", () => exec(`${home()}/.local/bin/plannotator`, ["inbox", "--open"]).catch(failed("Inbox")), ""),
     row("u", "usage", mod("agent-usage"), "", "mod.open:agent-usage"),
     row("L", "layout", () => run("layout.switch"), "", "layout.switch"),
   ]],

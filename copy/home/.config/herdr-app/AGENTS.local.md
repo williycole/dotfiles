@@ -10,7 +10,9 @@ one at a time, full size, by default (Herdr's pane zoom; a tab starts that way t
 shows). Leader `s` (`view.cycle`) goes side by side > stacked > one at a time: the chat terminal is
 parked and kept again right of / below Neovim, since Herdr can't turn a split. Each tab keeps its
 own (shared `view.modes`). `view.editor` / `view.chat`: tab bar Editor / Chat, ctrl-cmd-1 (chat),
-leader c. Everything else is a popup (below): no side panels, no Files sidebar.
+leader c. Zen (leader Z, `view.zen`) hides the tab bar, status bar and sidebar (layout ids tabs,
+status-row, sidebar) and remembers which it hid (shared `view.zen`) to bring back exactly those.
+Everything else is a popup (below): no side panels, no Files sidebar.
 
 Our mods: `view`, `popup` + `popup-bar`, `leader` (ctrl+space which-key popup drawn like Neovim's LazyVim
 which-key in Kanagawa colors: one list bottom-right, every shortcut with its keys.json key on the
@@ -47,7 +49,12 @@ terminal from `pde open` (dotfiles ~/.local/bin/pde) in a 96% dialog with mod `p
 run with the stand-in ~/.local/lib/pde/herdr-app (skips its fixed-size terminal.peek) + a
 `refresh-<agent>` helper pressing r when Plannotator says the diff changed (not while a note box is
 open). Git = jjui in jj repos, lazygit in git. Files = yazi --chooser-file, Search = rg + fzf; both
-open the pick in the tab's Neovim. Also on the tab bar icons, ctrl-cmd-2..5 (files, git, review,
+open the pick in the tab's Neovim. Review doc (leader d) annotates the markdown file shown in the
+tab's Neovim (else the newest changed .md) and Comment on reply (leader M) the agent's recent
+messages (`pde` hands Plannotator the agent's transcript, found via ~/.claude*/sessions/<pid>.json,
+or it reads a stale profile). One Plannotator a tab (terminal annotate-<agent>): review, doc and
+reply share one popup, each key shows whichever is open, q there ends it. Leader I runs
+`plannotator inbox --open` (the Inbox in the browser). Also on the tab bar icons, ctrl-cmd-2..5 (files, git, review,
 search) and cmd-shift-f (search). New mods: write mod.json FIRST, or Herdr adds the mod to the
 layout's root row as a 320px panel.
 

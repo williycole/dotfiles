@@ -1,6 +1,8 @@
 // Editor and chat: one at a time and full size by default, or both, side by side or stacked.
 //   view.editor / view.chat  show that one (one at a time), or move the keyboard there.
 //   view.cycle               one at a time > side by side > stacked > one at a time (leader s).
+//   view.zen                 the tab bar, status bar and sidebar go, so the editor or chat has
+//                            the whole window; again brings back what was showing (leader Z).
 // A tab's Neovim is the editor and its agent the chat. One at a time is Herdr's pane zoom.
 // Side by side and stacked put the chat back right of or below the editor (park + keep:
 // Herdr can't turn a split around). Each tab keeps its own (shared `view.modes`, { tab: mode });
@@ -9,9 +11,20 @@
 // It draws nothing: the layout gives it a 0 px block.
 
 import { View, div } from "gpui-kit";
-import { spaces, panes, focused, run, shared, setShared, nextCommand, checking } from "herdr";
+import { spaces, panes, focused, run, shared, setShared, nextCommand, checking, layout } from "herdr";
 
 const MODES = "view.modes";
+const ZEN = "view.zen"; // the layout blocks zen hid, while it's on
+const CHROME = ["tabs", "status-row", "sidebar"];
+
+function find(node, id) {
+  if (node?.id === id) return node;
+  for (const child of node?.children ?? []) {
+    const found = find(child, id);
+    if (found) return found;
+  }
+  return null;
+}
 const NEXT = { one: "side", side: "stacked", stacked: "one" };
 
 function activeTab() {
@@ -59,12 +72,25 @@ export default class ViewMod extends View {
   }
 
   async go(cmd, cx) {
+    if (cmd === "zen") return this.zen();
     const tab = activeTab();
     if (!tab) return;
     const { editor, chat } = pair(tab.id);
     if (cmd === "editor") return this.show(tab.id, editor, cx);
     if (cmd === "chat") return this.show(tab.id, chat, cx);
     if (cmd === "cycle") return this.cycle(tab.id, cx);
+  }
+
+  zen() {
+    const hid = shared(ZEN);
+    if (hid) {
+      for (const id of hid) run("layout.show", { id });
+      return setShared(ZEN, null);
+    }
+    const root = layout();
+    const shown = CHROME.filter((id) => { const n = find(root, id); return n && !n.hidden; });
+    for (const id of shown) run("layout.hide", { id });
+    setShared(ZEN, shown);
   }
 
   // Shows `target`: one at a time, it's the one zoomed; otherwise it just takes the keyboard.

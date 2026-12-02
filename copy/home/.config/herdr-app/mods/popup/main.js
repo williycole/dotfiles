@@ -1,5 +1,6 @@
 // Popups: Review, Git, Files and Search open big and centered over the tab (leader a, G, f, /;
-// `popup.<kind>` from keys.json or the CLI). Each is a terminal program `pde open` starts for
+// `popup.<kind>` from keys.json or the CLI). Review doc (leader d) and Comment on reply (M) are
+// Plannotator too: one Plannotator a tab, so the three share one popup and show whichever is open. Each is a terminal program `pde open` starts for
 // this tab, or finds still running: hiding a popup (✕, a click beside it, the same key again)
 // keeps its place; quitting the program (q) ends it. `popup.changed` (leader O) opens every
 // changed file in the tab's Neovim. pde lives in the dotfiles (~/.local/bin/pde).
@@ -8,7 +9,8 @@
 import { View, div } from "gpui-kit";
 import { panes, focused, exec, openOverlay, closeOverlay, notify, nextCommand, checking, home, shared, setShared } from "herdr";
 
-const TITLES = { review: "Review", git: "Git", files: "Files", search: "Search" };
+const TITLES = { review: "Review", doc: "Review doc", last: "Comment on reply", git: "Git", files: "Files", search: "Search" };
+const PLANNOTATOR = new Set(["review", "doc", "last"]);
 const OPEN = "popup.open"; // { kind: overlay id } while shown; popup-bar clears its own on close
 
 // The tab's agent and Neovim terminals ("-" when there is none) and its folder.
@@ -41,18 +43,20 @@ export default class Popup extends View {
     const c = context();
     if (kind === "changed") return pde(["open-changed", c.nvim, c.agent, c.dir]);
     if (!TITLES[kind]) return;
+    const slot = PLANNOTATOR.has(kind) ? "plannotator" : kind;
     const open = shared(OPEN) ?? {};
-    if (open[kind]) return closeOverlay(open[kind]); // the same key again hides it
-    const terminal = await pde(["open", kind, c.nvim, c.agent, c.dir]);
+    if (open[slot]) return closeOverlay(open[slot]); // the same key again hides it
+    const [terminal, shows = kind] = (await pde(["open", kind, c.nvim, c.agent, c.dir])).split(" ");
     if (!terminal) throw new Error("nothing started");
+    if (shows !== kind) notify({ title: TITLES[shows] ?? "Plannotator", body: `Plannotator is already open in this tab. q there ends it, then try ${TITLES[kind]} again.` });
     const id = openOverlay({
       kind: "dialog", width: 0.96, height: 0.94,
       layout: { type: "column", children: [
-        { type: "block", size: { px: 30 }, content: { mod: "popup-bar", props: { title: TITLES[kind], kind } } },
+        { type: "block", size: { px: 30 }, content: { mod: "popup-bar", props: { title: TITLES[shows] ?? TITLES[kind], kind: slot } } },
         { type: "block", content: { terminal } },
       ] },
     });
-    setShared(OPEN, { ...(shared(OPEN) ?? {}), [kind]: id }); // a dialog takes the keyboard itself
+    setShared(OPEN, { ...(shared(OPEN) ?? {}), [slot]: id }); // a dialog takes the keyboard itself
   }
 
   render() {

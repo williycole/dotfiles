@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Helpers for the Herdr desktop popups (~/.config/herdr-app/mods/popup) and Neovim.
-#   pde open KIND NVIM AGENT DIR  start (or find) the popup's program, print its terminal.
-#                                 KIND: review | git | files | search. NVIM / AGENT: the tab's
-#                                 Neovim and agent terminals, "-" when the tab has none.
+#   pde open KIND NVIM AGENT DIR  start (or find) the popup's program; prints its terminal and
+#                                 what it shows. KIND: review | doc | last | git | files | search.
+#                                 NVIM / AGENT: the tab's Neovim and agent terminals, "-" if none.
 #   pde changed DIR               every changed file in DIR's repo, one absolute path per line:
 #                                 what isn't committed, or with nothing uncommitted, the last change.
 #   pde base DIR                  the commit those files are compared with (Neovim's red/green).
@@ -134,26 +134,67 @@ refresh() {
   done
 }
 
+# Which Plannotator an annotate-<agent> terminal shows: review, doc (a file) or last (a reply).
+plannotator_kind() {
+  hc get "$1" --json 2>/dev/null | jq -r '[.foreground.argv[] | select(. == "review" or . == "open" or . == "last")][0]
+    | if . == "open" then "doc" elif . == "last" then "last" else "review" end'
+}
+
+# The agent's Claude transcript, found through its process's session file in any ~/.claude*
+# folder (sessions/<pid>.json), so Plannotator's `last` reads that agent and not a stale one.
+transcript() {
+  local pid d f
+  pid=$(hc get "$1" --json 2>/dev/null | jq -r '.foreground.pid // empty')
+  [ -n "$pid" ] || return 1
+  for d in "$HOME"/.claude*/; do
+    f="${d}sessions/$pid.json"
+    [ -f "$f" ] || continue
+    f="${d}projects/$(jq -r .cwd "$f" | sed 's#[/.]#-#g')/$(jq -r .sessionId "$f").jsonl"
+    [ -f "$f" ] && { echo "$f"; return 0; }
+  done
+  return 1
+}
+
+# The doc to review: the markdown file shown in the tab's Neovim, else the newest changed one.
+doc_file() {
+  local nv=$1 dir=$2 f=""
+  [ "$nv" != - ] && [ -S "$sock_dir/$nv.sock" ] && f=$(nvim --server "$sock_dir/$nv.sock" --remote-expr "expand('%:p')" 2>/dev/null)
+  case $f in *.md | *.markdown | *.mdx) [ -f "$f" ] && { echo "$f"; return 0; } ;; esac
+  changed "$dir" | grep -iE '\.(md|markdown|mdx)$' | tr '\n' '\0' | xargs -0 ls -t 2>/dev/null | head -n 1
+}
+
+# Prints the popup's terminal and what it shows ("t7 review").
 open() {
   local kind=$1 nv=$2 agent=$3 dir=$4 name t root argv
-  name="$kind-${agent/#-/$nv}"
-  [ "$kind" = review ] && name="annotate-$agent"
-  if t=$(alive "$name"); then echo "$t"; return 0; fi
   case $kind in
-    review)
+    review | doc | last)
+      # One Plannotator a tab (it names it annotate-<agent>): each of its keys shows whichever is
+      # open, and q there ends it. Plannotator's own launcher, so your notes still go to the
+      # agent; the stand-in herdr-app in $here/../lib/pde skips its fixed-size popup, and ours
+      # shows it instead.
       [ "$agent" != - ] || { echo "no agent in this tab" >&2; return 1; }
-      # Plannotator's own launcher, so your notes still go to the agent; the stand-in herdr-app
-      # in $here/../lib/pde skips its fixed-size popup, and ours shows the review instead.
-      # Nothing uncommitted (jj often has the work in commits already): Plannotator's own list
-      # of what to review (uncommitted, staged, a commit) instead of its too-big default.
-      local scope=()
-      dirty "$dir" || scope=(--pick)
-      PATH="$here/../lib/pde:$PATH" plannotator-tui hc review "${scope[@]}" --terminal "$agent" >&2 || return 1
+      name="annotate-$agent"
+      if t=$(alive "$name"); then echo "$t $(plannotator_kind "$name")"; return 0; fi
+      local args=() f tr
+      case $kind in
+        # Nothing uncommitted (jj often has the work in commits already): Plannotator's own list
+        # of what to review (uncommitted, staged, a commit) instead of its too-big default.
+        review) args=(review); dirty "$dir" || args+=(--pick) ;;
+        doc) f=$(doc_file "$nv" "$dir")
+          [ -n "$f" ] || { echo "No markdown file to review: open one in Neovim first" >&2; return 1; }
+          args=(open "$f") ;;
+        last) args=(last); tr=$(transcript "$agent") && args+=(--session "$tr") ;;
+      esac
+      (cd "$dir" 2>/dev/null; PATH="$here/../lib/pde:$PATH" plannotator-tui hc "${args[@]}" --terminal "$agent" >&2) || return 1
       for _ in $(seq 20); do t=$(alive "$name") && break; sleep 0.25; done
-      [ -n "${t:-}" ] || { echo "the review did not start" >&2; return 1; }
-      alive "refresh-$agent" >/dev/null ||
+      [ -n "${t:-}" ] || { echo "Plannotator did not start" >&2; return 1; }
+      [ "$kind" = review ] && ! alive "refresh-$agent" >/dev/null &&
         hc run --bg --no-parent --no-notify --rm --name "refresh-$agent" -- "$here/pde" refresh "$name" >/dev/null
-      echo "$t"; return 0 ;;
+      echo "$t $kind"; return 0 ;;
+  esac
+  name="$kind-${agent/#-/$nv}"
+  if t=$(alive "$name"); then echo "$t $kind"; return 0; fi
+  case $kind in
     git) if root=$(cd "$dir" && jj root 2>/dev/null); then argv=(jjui)
       elif root=$(cd "$dir" && git rev-parse --show-toplevel 2>/dev/null); then argv=(lazygit)
       else echo "Not in a repo: $dir" >&2; return 1; fi ;;
@@ -162,7 +203,8 @@ open() {
     *) echo "unknown popup: $kind" >&2; return 1 ;;
   esac
   # ponytail: --no-parent, so a popup left hidden outlives its tab until you quit it there.
-  hc run --bg --no-parent --no-notify --rm --name "$name" --cwd "$root" -- "${argv[@]}" | jq -r '.address // empty'
+  t=$(hc run --bg --no-parent --no-notify --rm --name "$name" --cwd "$root" -- "${argv[@]}" | jq -r '.address // empty')
+  [ -n "$t" ] && echo "$t $kind"
 }
 
 cmd=${1:-}; shift || true
