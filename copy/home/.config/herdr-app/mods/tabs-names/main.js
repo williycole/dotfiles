@@ -135,6 +135,8 @@ export default class Tabs extends View {
 
   render() {
     const t = theme();
+    // view: zen keeps this bar as an empty strip for the window buttons (and dragging the window).
+    if (shared("view.zen")) return div().size_full();
     const space = spaces().find(p => p.active);
     const shown = space?.tabs ?? [];
     const hidden = shared("names.hidden") === true; // names:

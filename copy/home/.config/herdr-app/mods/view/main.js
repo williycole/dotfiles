@@ -1,8 +1,9 @@
 // Editor and chat: one at a time and full size by default, or both, side by side or stacked.
 //   view.editor / view.chat  show that one (one at a time), or move the keyboard there.
 //   view.cycle               one at a time > side by side > stacked > one at a time (leader s).
-//   view.zen                 the tab bar, status bar and sidebar go, so the editor or chat has
-//                            the whole window; again brings back what was showing (leader Z).
+//   view.zen                 the status bar and sidebar go and the tab bar becomes an empty strip
+//                            (macOS's window buttons sit there), so the editor or chat has the
+//                            window; again brings back what was showing (leader Z).
 // A tab's Neovim is the editor and its agent the chat. One at a time is Herdr's pane zoom.
 // Side by side and stacked put the chat back right of or below the editor (park + keep:
 // Herdr can't turn a split around). Each tab keeps its own (shared `view.modes`, { tab: mode });
@@ -14,8 +15,9 @@ import { View, div } from "gpui-kit";
 import { spaces, panes, focused, run, shared, setShared, nextCommand, checking, layout } from "herdr";
 
 const MODES = "view.modes";
-const ZEN = "view.zen"; // the layout blocks zen hid, while it's on
-const CHROME = ["tabs", "status-row", "sidebar"];
+const ZEN = "view.zen"; // while zen is on: { hid: blocks it hid, tabs: the tab bar's height before }
+const CHROME = ["status-row", "sidebar"];
+const STRIP = 30; // px: room for the window buttons (the layout's traffic_lights), and a drag area
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -82,15 +84,20 @@ export default class ViewMod extends View {
   }
 
   zen() {
-    const hid = shared(ZEN);
-    if (hid) {
-      for (const id of hid) run("layout.show", { id });
+    const was = shared(ZEN);
+    if (was) {
+      for (const id of was.hid ?? []) run("layout.show", { id });
+      if (was.tabs) run("layout.resize", { id: "tabs", px: was.tabs });
       return setShared(ZEN, null);
     }
-    const root = layout();
-    const shown = CHROME.filter((id) => { const n = find(root, id); return n && !n.hidden; });
-    for (const id of shown) run("layout.hide", { id });
-    setShared(ZEN, shown);
+    const root = layout(), tabs = find(root, "tabs");
+    const hid = CHROME.filter((id) => { const n = find(root, id); return n && !n.hidden; });
+    for (const id of hid) run("layout.hide", { id });
+    // The tab bar (tabs-names draws nothing in zen) keeps a strip: hidden, macOS's window buttons
+    // would sit on the pane's title.
+    const px = tabs && !tabs.hidden ? tabs.size?.px ?? null : null;
+    if (px) run("layout.resize", { id: "tabs", px: STRIP });
+    setShared(ZEN, { hid, tabs: px });
   }
 
   // Shows `target`: one at a time, it's the one zoomed; otherwise it just takes the keyboard.

@@ -8,7 +8,7 @@
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { run, props, closeOverlay, openOverlay, focused, theme, panes, exec, home, notify, settings, keys } from "herdr";
+import { run, props, closeOverlay, openOverlay, focused, theme, panes, exec, home, notify, settings, keys, shared } from "herdr";
 
 // The whole key map: { key, label, go(f, key), when?(f), bind?, icon, group, kids? }. `f` is
 // focused() captured when the popup opened, so pane/tab actions hit what you were looking at.
@@ -201,7 +201,8 @@ export default class Leader extends View {
         .child(div().text_color(c(8, t.dim)).child(direct(r.bind, all)));
     const hint = (k, word) => h_flex().gap(5).child(div().text_color(c(4, t.accent)).child(k)).child(div().italic().text_color(c(8, t.dim)).child(word));
     const title = "⌃␣" + (this.group ? ` ${this.group.key}` : "");
-    const box = v_flex().absolute().right(24).bottom(44).max_h("75%").min_w(380)
+    // Above the status bar; zen (view mod) hides it, so then lower.
+    const box = v_flex().absolute().right(24).bottom(shared("view.zen") ? 16 : 44).max_h("75%").min_w(380)
       .bg(t.background).border(1).border_color(t.foreground).rounded(8).font_family(mono).text_size(14)
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       // The title tab on the top border, like which-key's.

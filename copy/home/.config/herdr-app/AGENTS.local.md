@@ -10,8 +10,10 @@ one at a time, full size, by default (Herdr's pane zoom; a tab starts that way t
 shows). Leader `s` (`view.cycle`) goes side by side > stacked > one at a time: the chat terminal is
 parked and kept again right of / below Neovim, since Herdr can't turn a split. Each tab keeps its
 own (shared `view.modes`). `view.editor` / `view.chat`: tab bar Editor / Chat, ctrl-cmd-1 (chat),
-leader c. Zen (leader Z, `view.zen`) hides the tab bar, status bar and sidebar (layout ids tabs,
-status-row, sidebar) and remembers which it hid (shared `view.zen`) to bring back exactly those.
+leader c. Zen (leader Z, `view.zen`) hides the status bar and sidebar (status-row, sidebar) and
+shrinks the tab bar to a 30px empty strip (tabs-names draws nothing while shared `view.zen` is
+set): hidden outright, macOS's window buttons (root traffic_lights [12,16]) sat on the pane title.
+Shared `view.zen` = { hid, tabs: old px } to bring back exactly what was showing.
 Everything else is a popup (below): no side panels, no Files sidebar.
 
 Our mods: `view`, `popup` + `popup-bar`, `leader` (ctrl+space which-key popup drawn like Neovim's LazyVim
