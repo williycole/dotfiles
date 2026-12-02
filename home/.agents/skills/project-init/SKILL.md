@@ -1,6 +1,6 @@
 ---
 name: project-init
-description: Scaffold a new agentic project — drops the OpenSpec skeleton, generic AGENTS.md, and playwright .mcp.json, then hands off to /opsx:explore. Use when starting a new project/repo, "init a project", "new project", "spin up a project", or turning an idea into a working repo.
+description: Scaffold a new agentic project — drops the OpenSpec skeleton and a generic AGENTS.md (with a CLAUDE.md pointing to it), then hands off to /backlog or /opsx:explore. Use when starting a new project/repo, "init a project", "new project", "spin up a project", or turning an idea into a working repo.
 license: MIT
 metadata:
   author: local
@@ -42,13 +42,12 @@ mkdir -p "$TARGET"
 cp -R "$TPL/openspec"   "$TARGET/openspec"
 cp    "$TPL/AGENTS.md"  "$TARGET/AGENTS.md"
 cp    "$TPL/CLAUDE.md"  "$TARGET/CLAUDE.md"
-cp    "$TPL/mcp.json"   "$TARGET/.mcp.json"
 cp -R "$TPL/dot-claude" "$TARGET/.claude"
 ```
 
 Then substitute, across `$TARGET` (use the actual project name):
 - `{{PROJECT_NAME}}` → the name — in `openspec/config.yaml`, `openspec/README.md`,
-  `openspec/work-order.md`, `AGENTS.md`.
+  `AGENTS.md`.
 - If a test command was given, fill the `## Stack` TODO in `AGENTS.md`.
 
 (Use `find`+`sed` or edit the files directly. Verify substitutions before moving on.)
@@ -63,11 +62,11 @@ Then substitute, across `$TARGET` (use the actual project name):
 
 Print a short summary (what was created, forge). Then:
 > "Scaffolded **{name}** at {target}. Next: describe your first idea and I'll run
-> `/opsx:explore` to write it into `openspec/explore/`."
+> park it in `openspec/backlog/` with `/backlog`, or think it through with `/opsx:explore`."
 
 If the user gives an idea now, invoke the **`/opsx:explore`** skill in `$TARGET` for it.
 
 ## Notes
 
 - Copies canonical scaffold files only; never improvises structure.
-- Local `work-order.md` is the change queue; `openspec/README.md` documents the workflow.
+- `openspec/README.md` documents the workflow; `openspec/backlog/` holds ideas before they are changes.
