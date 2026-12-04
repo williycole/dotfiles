@@ -265,10 +265,12 @@ return {
       })
     end,
   },
-  -- Red/green against all the work in progress (lua/pde.lua, `pde base`), else git.
+  -- Herdr desktop only: red/green against all the work in progress (lua/pde.lua, `pde base`),
+  -- else git. Elsewhere mini.diff keeps its plain git signs.
   {
     "nvim-mini/mini.diff",
     opts = function(_, opts)
+      if not vim.env.HC_TERMINAL_ID or vim.env.HERDR_ENV == "1" then return end
       opts.source = { require("pde").source, require("mini.diff").gen_source.git() }
     end,
   },
