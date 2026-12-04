@@ -165,9 +165,9 @@ diff_colors()
 vim.api.nvim_create_autocmd("ColorScheme", { callback = diff_colors })
 
 -- Cursor-style: a buffer with changes shows them inline the first time (mini.diff overlay:
--- removed lines in red, new ones in green). <leader>go hides it in one buffer;
+-- removed lines in red, new ones in green), in the Herdr desktop app only. <leader>go hides it in one buffer;
 -- M.toggle_inline (Herdr's ctrl-cmd-d) turns it off or on everywhere.
-M.inline = true
+M.inline = vim.env.HC_TERMINAL_ID ~= nil and vim.env.HERDR_ENV ~= "1" -- Herdr desktop only
 vim.api.nvim_create_autocmd("User", {
   pattern = "MiniDiffUpdated",
   callback = function(ev)
