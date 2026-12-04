@@ -234,7 +234,8 @@ return {
     dependencies = {
       { "adriankarlen/smart-splits-backend-herdr", main = "smart-splits-backend-herdr", opts = {} },
     },
-    opts = { mux = { backend = "smart-splits-backend-herdr" } },
+    -- warn off: plain Ghostty (no herdr) is normal, not a misconfig.
+    opts = { mux = { backend = "smart-splits-backend-herdr", warn_if_unusable = false } },
     keys = {
       { "<C-h>", function() require("smart-splits").move_cursor_left() end, desc = "Go to Left Window" },
       { "<C-j>", function() require("smart-splits").move_cursor_down() end, desc = "Go to Lower Window" },
