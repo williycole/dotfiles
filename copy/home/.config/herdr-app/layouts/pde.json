@@ -241,6 +241,16 @@
           "size": {
             "px": 0
           }
+        },
+        {
+          "id": "agent-resume",
+          "type": "block",
+          "content": {
+            "mod": "agent-resume"
+          },
+          "size": {
+            "px": 0
+          }
         }
       ],
       "resizable": false

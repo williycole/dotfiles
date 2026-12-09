@@ -110,3 +110,7 @@ D close space, G / O new / open worktree, w picker, s settings, e sidebar, y / Y
 tab), g goto, ? keys. Moved for that (desktop-only): chat t, view cycle S, git j, inline diff i,
 side by side V, open changed o, send / approve ↩. No desktop equivalent: detach, reload config,
 edit scrollback (E stays editor), resize mode, theme picker.
+
+`agent-resume` (0px block in pde): after a reboot or core crash, types the resume command into each
+recovered terminal (claude --resume <id>, pi --continue, nvim). State: data/agent-resume/state.json.
+A terminal back with a new shell pid = lost; same pid = the person quit, forgotten. Header comment in main.js.
