@@ -8,7 +8,7 @@ inode, so there is no apply step and no drift.
 
 ```
 home/            shared config at its real path   (home/.config/nvim → ~/.config/nvim)
-os/darwin/       macOS only                       (zsh, aerospace, karabiner, sketchybar)
+os/darwin/       macOS only                       (zsh, aerospace, karabiner assets, sketchybar)
 os/linux/        Linux only                       (bash, KDE bits, .desktop files)
 host/<name>/     one machine only                 (hardware-specific files)
 copy/            the few files an app rewrites, copied instead of linked
