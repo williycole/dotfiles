@@ -179,7 +179,7 @@ build_map() {
     MAP_COUNT="$(wc -l < "$MAPFILE" | tr -d ' ')"
 }
 
-# Paths under copy/ are copied rather than linked (see design.md — cfprefsd and
+# Paths under copy/ are copied rather than linked (see README, "Links and copies" — cfprefsd and
 # editors that replace-on-save both sever symlinks silently).
 #
 # Same three layers as the link map — copy/home, copy/os/<os>, copy/host/<host>,
@@ -340,7 +340,11 @@ cmd_adopt() {
     local rel="${1:-}"
     [[ -n "$rel" ]] || { echo "usage: dots adopt <path-relative-to-\$HOME>" >&2; return 2; }
     rel="${rel#"$HOME"/}"; rel="${rel#./}"
-    local live="$HOME/$rel" dest="$REPO/copy/home/$rel"
+    build_copy_set
+    local live="$HOME/$rel" dest
+    # A file already copied in goes back to its own layer, e.g. copy/os/darwin/.
+    dest="$(awk -F'\t' -v r="$rel" '$1==r {print $2}' "$COPYFILE")"
+    [[ -n "$dest" ]] || dest="$REPO/copy/home/$rel"
     head_ "adopt $rel"
     # A folder (a Herdr mod): every file in it, minus generated *.d.ts type files.
     if [[ -d "$live" && ! -L "$live" ]]; then
@@ -358,7 +362,7 @@ cmd_adopt() {
     fi
     mkdir -p "$(dirname "$dest")"
     if cp -p "$live" "$dest"; then
-        act "captured into copy/home/$rel"
+        act "captured into ${dest#"$REPO"/}"
         ok "now tracked as a copy-set file; commit it"
     else
         bad "copy failed"
