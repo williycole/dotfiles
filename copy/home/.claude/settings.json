@@ -224,7 +224,8 @@
     "plannotator@plannotator": true,
     "gopls-lsp@claude-plugins-official": true,
     "clangd-lsp@claude-plugins-official": true,
-    "plannotator-run@plannotator": true
+    "plannotator-run@plannotator": true,
+    "rust-analyzer-lsp@claude-plugins-official": true
   },
   "extraKnownMarketplaces": {
     "caveman": {
