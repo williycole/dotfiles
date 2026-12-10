@@ -54,9 +54,26 @@ export default class Popup extends View {
       const shown = (shared(OPEN) ?? {}).plannotator;
       if (!shown) return;
       // Sending waits until you've stopped typing in the review for ~3 s (hc's rule), so say so.
-      if ((await pde(["submit", c.agent])) === "sent") return notify({ title: "Sending notes", body: `To ${c.agent}, once you pause typing in the review.` });
+      const [result, send] = (await pde(["submit", c.agent])).split(" ");
+      if (result === "sent") return notify({ title: "Sending notes", body: `To ${c.agent}, once you pause typing in the review.` });
       closeOverlay(shown);
-      return notify({ title: "Approved", body: `Told ${c.agent} its review is approved.` });
+      if (!send) return notify({ title: "Approved", body: `${c.agent} got it.` }); // it was waiting (pde request)
+      notify({ title: "Approval on its way", body: `To ${c.agent}, in a few seconds.` });
+      // hc holds it while the agent's chat box looks mid-message, up to 60 s after your last key.
+      const r = await exec("hc", ["wait", send, "--json", "--timeout", "600"], { timeout: 610000 });
+      const w = JSON.parse(r.stdout || "{}");
+      if (!w.ended) return notify({ title: "Approval still waiting", body: `${c.agent} hasn't got it after 10 min. hc read ${send} shows why.`, level: "error" });
+      exec("hc", ["rm", send]);
+      if (w.exit_code) return notify({ title: "Approval not delivered", body: `${c.agent} may be waiting on a question. Tell it yourself.`, level: "error" });
+      return notify({ title: "Approved", body: `${c.agent} got it.` });
+    }
+    // An agent waiting on your review (pde request): it opens here in its tab; elsewhere, a note
+    // that goes there. ponytail: every waiting agent's note shows again on each new request.
+    if (kind === "request") {
+      const waiting = (await pde(["requests"])).split("\n").filter(Boolean);
+      if (waiting.includes(c.agent)) return (shared(OPEN) ?? {}).plannotator || this.go("review");
+      for (const a of waiting) notify({ title: "Review requested", body: `${a} is waiting on your review. Click to go there, then open Review.`, action: { name: "pane.focus", args: { terminal: a } } });
+      return;
     }
     if (!TITLES[kind]) return;
     const slot = PLANNOTATOR.has(kind) ? "plannotator" : kind;

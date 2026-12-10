@@ -15,6 +15,8 @@
 #   pde files | search NVIM AGENT the programs behind those popups: yazi, or ripgrep + fzf.
 #   pde watch TERM                beside a Plannotator popup: refresh it, finish the round once sent.
 #   pde submit AGENT              the popup's one button (leader ↩): send the notes, or with none, approve.
+#   pde request                   run by an agent, in the background: your code review opens in its
+#                                 tab; prints your answer (approval or notes). pde requests: who waits.
 #   pde ask TERM LINE             TERM's one-line question ("quit? y yes · n no") as a dialog.
 #   pde goto TERM N               move Plannotator's review cursor to line N of its file (leader :).
 #   pde browser AGENT DIR         the same review in the browser; its answer goes to AGENT. One the
@@ -23,6 +25,12 @@ set -u
 # Popups run in herdr-core's terminals, whose PATH may lack your own tools (herdr-app).
 export PATH="$HOME/.local/bin:$PATH"
 here=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
+# Plannotator's hc in a review an agent waits on (pde request): the notes it would type into the
+# agent's chat go to the answer file instead. Its other hc calls pass through.
+if [ -n "${PDE_ANSWER:-}" ]; then
+  [ "${1:-}" = send ] && { printf '%s\n' "$3" >"$PDE_ANSWER"; exit 0; }
+  exec hc "$@"
+fi
 log="${XDG_STATE_HOME:-$HOME/.local/state}/pde.log" # what went wrong inside a popup, which has no screen left to show it
 mkdir -p "$(dirname "$log")"
 sock_dir="${XDG_RUNTIME_DIR:-$HOME/.cache}/pde" # Neovim's sockets (nvim/lua/pde.lua)
@@ -325,9 +333,14 @@ submit() {
     last) msg="Reply review: approved." ;;
     *) msg="Code review: approved${what:+ ($what)}." ;;
   esac
+  # A review the agent waits on (pde request): the approval is what that prints.
+  if [ -e "$sock_dir/answer-$agent" ]; then
+    echo "$msg" >"$sock_dir/answer-$agent"; hc kill "$name" >/dev/null 2>&1; echo approved; return 0
+  fi
   hc kill "$name" >/dev/null 2>&1
-  hc run --bg --no-parent --no-notify --rm -- hc send "$agent" "$msg" >/dev/null
-  echo "approved"
+  # Its own terminal, so the send outlives the popup. hc holds it while the agent's chat box
+  # looks mid-message; the popup waits on this terminal to say when it lands, then removes it.
+  echo "approved $(hc run --bg --no-parent --no-notify --json -- hc send "$agent" "$msg" | jq -r .address)"
 }
 
 # Which Plannotator an annotate-<agent> terminal shows: review, doc (a file) or last (a reply).
@@ -386,9 +399,10 @@ open() {
           args=(open "$f") ;;
         last) args=(last --pid "$apid" --host "$app"); tr=$(transcript "$agent") && args+=(--session "$tr") ;;
       esac
+      local hcbin; hcbin=$(command -v hc); [ -n "${answer:-}" ] && hcbin="$here/pde"
       t=$(hc run --bg --no-parent --no-notify --rm --name "$name" --cwd "$dir" -- env \
         PLANNOTATOR_TUI_HC_TERMINAL="$agent" PLANNOTATOR_TUI_DELIVER_AGENT="$app" \
-        PLANNOTATOR_TUI_HC_PID="$apid" PLANNOTATOR_TUI_HC_BIN="$(command -v hc)" \
+        PLANNOTATOR_TUI_HC_PID="$apid" PLANNOTATOR_TUI_HC_BIN="$hcbin" PDE_ANSWER="${answer:-}" \
         plannotator-tui hc pane "${args[@]}" | jq -r '.address // empty')
       [ -n "$t" ] || { echo "Plannotator did not start" >&2; return 1; }
       hc kill "refresh-$agent" >/dev/null 2>&1 # the helper's name before it became watch-
@@ -411,11 +425,31 @@ open() {
   [ -n "$t" ] && echo "$t $kind"
 }
 
+# An agent asks for your code review and waits on it, as /plannotator-review does in the
+# browser. The review popup opens in its tab (elsewhere, a note says it's waiting), and what you
+# decide is what this prints: the approval, or your notes. Nothing is typed into the agent's
+# chat, so nothing waits on its chat box. The agent runs it from its repo, in the background.
+# ponytail: a review you opened before the request still sends notes to the chat; only its
+# Approve comes back here.
+request() {
+  local agent=${HC_TERMINAL_ID:-} t r
+  [ -n "$agent" ] || { echo "run pde request from the agent's own terminal" >&2; return 1; }
+  answer="$sock_dir/answer-$agent"
+  mkdir -p "$sock_dir"; : >"$answer"
+  t=$(open review - "$agent" "$PWD") || { rm -f "$answer"; return 1; }
+  herdr-app do popup.request >/dev/null 2>&1
+  # Until the review ends; hc checks in every hour, and a gone terminal is an ended one.
+  while r=$(hc wait "${t%% *}" --json --timeout 3600) && [ "$(jq -r .ended <<<"$r")" != true ]; do :; done
+  if [ -s "$answer" ]; then cat "$answer"; else echo "The review was closed with no answer."; fi
+  rm -f "$answer"
+}
+
 cmd=${1:-}; shift || true
 case $cmd in
-  open | changed | base | edit | files | search | watch | submit | browser | inline | inbox | goto | ask) "$cmd" "$@" ;;
+  open | changed | base | edit | files | search | watch | submit | browser | inline | inbox | goto | ask | request) "$cmd" "$@" ;;
+  requests) ls "$sock_dir" 2>/dev/null | sed -n 's/^answer-//p' ;; # agents waiting on a review
   review-url) review_url "$@" ;;
   browser-wait) browser_wait "$@" ;;
   open-changed) open_changed "$@" ;;
-  *) sed -n '2,21p' "$0"; exit 2 ;;
+  *) sed -n '2,23p' "$0"; exit 2 ;;
 esac

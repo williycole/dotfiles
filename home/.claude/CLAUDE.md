@@ -30,3 +30,10 @@ reply this way, consistently, at every length:
 This overrides any "keep code out of prose / one identifier per sentence" house style.
 Token cost is negligible. Terse wording rules (caveman) still apply to the words;
 formatting is additive.
+
+## Code review in Herdr desktop
+When `$HC_TERMINAL_ID` is set (you run inside Herdr desktop) and you want the person to review
+or approve your code changes, don't ask in chat. From the repo, run `pde request` with the Bash
+tool in the background (`run_in_background: true`), say you've asked for a review, and end your
+turn. It opens the review popup in your tab. When it finishes, read its output: that is the
+person's answer, either `Code review: approved (…)` or their review notes. Act on it as their reply.
