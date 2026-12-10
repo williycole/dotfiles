@@ -3,3 +3,5 @@
 [review]
 # Long lines wrap in the code review instead of running off the right edge (w toggles it).
 wrap = true
+# The diff draws with Kanagawa Wave, like Ghostty and Herdr.
+theme_file = "~/.config/plannotator-tui/kanagawa-wave.json"
