@@ -30,7 +30,7 @@ Outside this folder (dotfiles repo ~/Repos/personal/dotfiles, jj; per-file symli
 - nvim `lua/pde.lua`, the editor's half: socket `~/.cache/pde/<HC_TERMINAL_ID>.sock` (Herdr reaches
   it through `pde`); `edit(file, line)`; `open_changed()` (<leader>gO, leader o); "N more changed"
   in lualine; red/green = mini.diff source "changed" against `pde base` (uncommitted work, else the
-  last change), shown inline the first time; `toggle_inline`; `<leader>gv` inline <-> side by side
+  last change), inline diff off by default (`toggle_inline` turns it on); `<leader>gv` inline <-> side by side
   (also leader V while Neovim is focused); send-to-chat (sidekick <leader>at/af/av in
   my-overrides.lua). A Neovim keeps the module it started with: restart it after changes.
 - nvim `lua/config/autocmds.lua`: live reload (one fs watcher per loaded file, `:h watch-file`).

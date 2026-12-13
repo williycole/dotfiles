@@ -170,10 +170,11 @@ end
 diff_colors()
 vim.api.nvim_create_autocmd("ColorScheme", { callback = diff_colors })
 
--- Cursor-style: a buffer with changes shows them inline the first time (mini.diff overlay:
--- removed lines in red, new ones in green), where the setup is on (M.on). <leader>go hides it in one buffer;
--- M.toggle_inline (Herdr's ctrl-cmd-d, the pde session's ctrl+space i) turns it off or on everywhere.
-M.inline = M.on
+-- Cursor-style: once turned on, a buffer with changes shows them inline the first time (mini.diff
+-- overlay: removed lines in red, new ones in green). Off by default (the user's call, 2026-12-14).
+-- <leader>go hides it in one buffer; M.toggle_inline (Herdr's ctrl-cmd-d, the pde session's
+-- ctrl+space i) turns it on or off everywhere.
+M.inline = false
 vim.api.nvim_create_autocmd("User", {
   pattern = "MiniDiffUpdated",
   callback = function(ev)

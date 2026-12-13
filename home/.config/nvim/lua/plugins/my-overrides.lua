@@ -266,11 +266,15 @@ return {
       })
     end,
   },
-  -- Herdr desktop and the TUI's pde session: red/green against all the work in progress
-  -- (lua/pde.lua, `pde base`), else git. Elsewhere mini.diff keeps its plain git signs.
+  -- No diff marks beside the line numbers (the user's call, 2026-12-14): blank signs, so mini.diff
+  -- still runs for the inline diff (<leader>go, `pde inline`) and the statusline's counts.
+  -- Herdr desktop and the TUI's pde session: compare against all the work in progress
+  -- (lua/pde.lua, `pde base`), else git. Elsewhere mini.diff compares against git.
   {
     "nvim-mini/mini.diff",
     opts = function(_, opts)
+      opts.view = opts.view or {}
+      opts.view.signs = { add = " ", change = " ", delete = " " }
       if not require("pde").on then return end
       opts.source = { require("pde").source, require("mini.diff").gen_source.git() }
     end,
