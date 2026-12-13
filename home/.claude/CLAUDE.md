@@ -32,7 +32,8 @@ Token cost is negligible. Terse wording rules (caveman) still apply to the words
 formatting is additive.
 
 ## Code review in Herdr desktop
-When `$HC_TERMINAL_ID` is set (you run inside Herdr desktop) and you want the person to review
+When `$HC_TERMINAL_ID` is set (you run inside Herdr desktop), or `$PDE_HOST` is `tui` (the Herdr
+TUI's pde session, from `herdr-pde`), and you want the person to review
 or approve your code changes, don't ask in chat. From the repo, run `pde request` with the Bash
 tool in the background (`run_in_background: true`), say you've asked for a review, and end your
 turn. It opens the review popup in your tab. When it finishes, read its output: that is the

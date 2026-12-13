@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# The Herdr desktop app's PDE setup (~/.config/herdr-app) in the Herdr TUI, as a trial you can
+# undo: its own session (pde) and config (~/.config/herdr-pde), so plain `herdr` is untouched.
+#   herdr-pde          start it, or attach to it
+#   herdr-pde undo     stop and delete the pde session, unlink its plugin, end its popups'
+#                      programs. Plain herdr and its session are left alone; the files stay in
+#                      the dotfiles (drop them there to remove them too).
+set -eu
+dir="$HOME/.config/herdr-pde"
+case ${1:-} in
+  undo)
+    # Unlinking needs a running Herdr: the pde session's, before it stops. With none running,
+    # the plugin's line comes out of Herdr's plugin list (plugins.json) directly.
+    if ! HERDR_SESSION=pde herdr plugin unlink pde >/dev/null 2>&1; then
+      list="$HOME/.config/herdr/plugins.json"
+      [ -f "$list" ] && jq '[.[] | select(.plugin_id != "pde")]' "$list" >"$list.tmp" && mv "$list.tmp" "$list"
+    fi
+    herdr session stop pde >/dev/null 2>&1 || true
+    herdr session delete pde >/dev/null 2>&1 || true
+    tmux -L pde kill-server 2>/dev/null || true
+    echo "Removed the pde session and plugin. Plain herdr is as it was."
+    exit 0 ;;
+esac
+herdr plugin list 2>/dev/null | grep -q '^- pde ' || herdr plugin link "$dir/plugin" >/dev/null
+# PDE_HOST tells pde (~/.local/bin/pde) and Neovim (pde.lua) they run here. Started from inside
+# Herdr desktop, its hc variables would make them think they run there.
+exec env -u HC_TERMINAL_ID -u HC_TERMINAL_SOCKET -u HC_SCOPE -u TMUX PDE_HOST=tui \
+  HERDR_CONFIG_PATH="$dir/config.toml" herdr --session pde "$@"

@@ -1,0 +1,36 @@
+# The pde session's popups (herdr-pde): one big popup that shows a program from `pde open`.
+# Each program runs in its own tmux session (tmux -L pde, tmux.conf here), so hiding the popup
+# keeps it where you left it; the popup only attaches to it. Keys: ../config.toml.
+id = "pde"
+name = "PDE"
+version = "0.1.0"
+min_herdr_version = "0.9.0"
+description = "The Herdr desktop PDE popups in the TUI"
+platforms = ["macos", "linux"]
+
+[[panes]]
+id = "popup"
+title = "PDE"
+placement = "popup"
+width = "96%"
+height = "94%"
+command = ["sh", "-c", "exec \"$HOME/.local/bin/pde\" popup"]
+
+# The which-key menu (ctrl+space space): pde menu.
+[[panes]]
+id = "menu"
+title = "ctrl+space"
+placement = "popup"
+width = "80%"
+height = 26
+command = ["sh", "-c", "exec \"$HOME/.local/bin/pde\" menu"]
+
+# A tab with Neovim and an agent starts one at a time (pde first_show). Plugins are global to
+# Herdr, so these run in every session: only the pde session has PDE_HOST=tui.
+[[events]]
+on = "tab.focused"
+command = ["sh", "-c", "[ \"$PDE_HOST\" != tui ] || exec \"$HOME/.local/bin/pde\" tui-seen"]
+
+[[events]]
+on = "pane.agent_detected"
+command = ["sh", "-c", "[ \"$PDE_HOST\" != tui ] || exec \"$HOME/.local/bin/pde\" tui-seen"]

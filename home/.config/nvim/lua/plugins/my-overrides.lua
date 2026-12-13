@@ -241,12 +241,13 @@ return {
       colorscheme = "kanagawa",
     },
   },
-  -- In the Herdr desktop app the chat is a Herdr pane, not sidekick's terminal: there,
-  -- sidekick's send keys paste into that pane instead (lua/pde.lua). The TUI keeps sidekick.
+  -- In the Herdr desktop app (and the TUI's pde session) the chat is a Herdr pane, not
+  -- sidekick's terminal: there, sidekick's send keys paste into that pane instead
+  -- (lua/pde.lua). Plain herdr keeps sidekick.
   {
     "folke/sidekick.nvim",
     keys = function(_, keys)
-      if not vim.env.HC_TERMINAL_ID or vim.env.HERDR_ENV == "1" then
+      if not require("pde").on then
         return keys
       end
       local send = function(opts)
@@ -265,12 +266,12 @@ return {
       })
     end,
   },
-  -- Herdr desktop only: red/green against all the work in progress (lua/pde.lua, `pde base`),
-  -- else git. Elsewhere mini.diff keeps its plain git signs.
+  -- Herdr desktop and the TUI's pde session: red/green against all the work in progress
+  -- (lua/pde.lua, `pde base`), else git. Elsewhere mini.diff keeps its plain git signs.
   {
     "nvim-mini/mini.diff",
     opts = function(_, opts)
-      if not vim.env.HC_TERMINAL_ID or vim.env.HERDR_ENV == "1" then return end
+      if not require("pde").on then return end
       opts.source = { require("pde").source, require("mini.diff").gen_source.git() }
     end,
   },

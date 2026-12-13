@@ -3,6 +3,12 @@
 -- the work in progress, and <leader>at sends code to the chat.
 local M = {}
 
+-- Where the setup is on: Herdr desktop (an hc terminal outside the TUI), or the Herdr TUI's pde
+-- session (herdr-pde sets PDE_HOST=tui). Anywhere else (plain herdr, a terminal) Neovim is as usual.
+M.desktop = vim.env.HC_TERMINAL_ID ~= nil and vim.env.HERDR_ENV ~= "1"
+M.tui = vim.env.PDE_HOST == "tui"
+M.on = M.desktop or M.tui
+
 -- Herdr reaches this Neovim through a socket named after its terminal (pde, the leader mod).
 local dir = (vim.env.XDG_RUNTIME_DIR or (vim.env.HOME .. "/.cache")) .. "/pde"
 vim.fn.mkdir(dir, "p")
@@ -165,9 +171,9 @@ diff_colors()
 vim.api.nvim_create_autocmd("ColorScheme", { callback = diff_colors })
 
 -- Cursor-style: a buffer with changes shows them inline the first time (mini.diff overlay:
--- removed lines in red, new ones in green), in the Herdr desktop app only. <leader>go hides it in one buffer;
--- M.toggle_inline (Herdr's ctrl-cmd-d) turns it off or on everywhere.
-M.inline = vim.env.HC_TERMINAL_ID ~= nil and vim.env.HERDR_ENV ~= "1" -- Herdr desktop only
+-- removed lines in red, new ones in green), where the setup is on (M.on). <leader>go hides it in one buffer;
+-- M.toggle_inline (Herdr's ctrl-cmd-d, the pde session's ctrl+space i) turns it off or on everywhere.
+M.inline = M.on
 vim.api.nvim_create_autocmd("User", {
   pattern = "MiniDiffUpdated",
   callback = function(ev)
@@ -268,8 +274,28 @@ vim.api.nvim_create_autocmd("BufEnter", {
   end,
 })
 
--- Send to chat (Herdr desktop app): the agent pane in the same Herdr tab as this Neovim.
+-- Send to chat: the agent pane in the same Herdr tab as this Neovim (an hc terminal in the
+-- desktop app, a pane id in the TUI's pde session).
 local function chat_terminal()
+  if M.tui then
+    local me = vim.env.HERDR_PANE_ID
+    local ok, ls = pcall(vim.json.decode, vim.fn.system({ "herdr", "pane", "list" }), { luanil = { object = true } })
+    if not me or not ok or not ls.result then
+      return nil
+    end
+    local tab
+    for _, p in ipairs(ls.result.panes) do
+      if p.pane_id == me then
+        tab = p.tab_id
+      end
+    end
+    for _, p in ipairs(ls.result.panes) do
+      if p.tab_id == tab and p.agent then
+        return p.pane_id
+      end
+    end
+    return nil
+  end
   local me = vim.env.HC_TERMINAL_ID
   local ok, ls = pcall(vim.json.decode, vim.fn.system({ "herdr-app", "ls" }), { luanil = { object = true } })
   if not me or not ok then
@@ -316,6 +342,13 @@ function M.send(opts)
   local chat = chat_terminal()
   if not chat then
     vim.notify("No agent pane in this Herdr tab", vim.log.levels.WARN)
+    return
+  end
+  if M.tui then
+    -- Typed as a paste (bracketed), so its newlines don't send it; then the chat is shown.
+    vim.system({ "herdr", "pane", "send-text", chat, "\27[200~" .. text .. " \27[201~" }, {}, function()
+      vim.system({ "pde", "view", "chat", chat })
+    end)
     return
   end
   vim.fn.setreg("+", text .. " ")

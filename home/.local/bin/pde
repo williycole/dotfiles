@@ -21,6 +21,10 @@
 #   pde goto TERM N               move Plannotator's review cursor to line N of its file (leader :).
 #   pde browser AGENT DIR         the same review in the browser; its answer goes to AGENT. One the
 #                                 agent already opened on that repo shows instead (pde review-url DIR).
+# The same setup in the Herdr TUI (herdr-pde, PDE_HOST=tui; ~/.config/herdr-pde):
+#   pde tui KIND                  a key there: a popup (as above) or changed, inline, inbox, browser,
+#                                 editor, chat, for the active tab.
+#   pde popup | tui-key | deliver its popup, the keys inside it, Plannotator's delivery command.
 set -u
 # Popups run in herdr-core's terminals, whose PATH may lack your own tools (herdr-app).
 export PATH="$HOME/.local/bin:$PATH"
@@ -35,14 +39,79 @@ log="${XDG_STATE_HOME:-$HOME/.local/state}/pde.log" # what went wrong inside a p
 mkdir -p "$(dirname "$log")"
 sock_dir="${XDG_RUNTIME_DIR:-$HOME/.cache}/pde" # Neovim's sockets (nvim/lua/pde.lua)
 
-# Runs pde.lua's CALL (`edit('a.lua', 3)`) in Neovim terminal NV, through its socket.
-nv_call() { [ -S "$sock_dir/$1.sock" ] && nvim --server "$sock_dir/$1.sock" --remote-expr "v:lua.require'pde'.$2" >/dev/null; }
+# Where this runs: Herdr desktop (app), or the Herdr TUI's pde session (tui: herdr-pde sets
+# PDE_HOST). NV and AGENT are hc terminals in the app and Herdr pane ids in the TUI. A popup's
+# program is an hc terminal in the app and a tmux session (tmux -L pde) in the TUI, which the
+# popup attaches to. The functions down to `background` are the difference.
+host=${PDE_HOST:-app}
+[ "$host" = tui ] && export HERDR_SESSION=${HERDR_SESSION:-pde}
+tx() { env -u TMUX tmux -L pde -f "$HOME/.config/herdr-pde/plugin/tmux.conf" "$@"; }
+tname() { printf '%s' "$1" | tr ':.' '--'; } # a pane id (w1:p2) in a program's name
+
+# Neovim NV's socket: named after its terminal in the app, its process in the TUI (the
+# `nvim --embed` child of the nvim the pane runs: the one that runs Lua).
+nv_sock() {
+  [ "$host" = tui ] || { echo "$sock_dir/$1.sock"; return; }
+  local pid
+  for pid in $(herdr pane process-info --pane "$1" 2>/dev/null | jq -r '.result.process_info.foreground_processes[] | select(.name | test("vim")) | .pid' |
+    while read -r p; do echo "$p"; pgrep -P "$p"; done); do
+    [ -S "$sock_dir/$pid.sock" ] && { echo "$sock_dir/$pid.sock"; return; }
+  done
+  echo "$sock_dir/none.sock"
+}
+# Runs pde.lua's CALL (`edit('a.lua', 3)`) in Neovim NV, through its socket.
+nv_call() { local s; s=$(nv_sock "$1"); [ -S "$s" ] && nvim --server "$s" --remote-expr "v:lua.require'pde'.$2" >/dev/null; }
 unreachable() { echo "Can't reach Neovim $1: restart it to pick up the new setup" >&2; return 1; }
 vimstr() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/''/g")"; } # a Vim string: ' doubled
 # Shows the tab's editor: one at a time it fills the tab (view mod); else it takes the keyboard.
-show_editor() { herdr-app do view.editor >/dev/null 2>&1 || herdr-app do pane.focus --terminal "$1" >/dev/null; }
+show_editor() {
+  [ "$host" = tui ] && { view editor "$1"; return; }
+  herdr-app do view.editor >/dev/null 2>&1 || herdr-app do pane.focus --terminal "$1" >/dev/null
+}
 
-alive() { hc get "$1" --json 2>/dev/null | jq -er 'select(.state == "live") | .address'; }
+# Program NAME running? Prints its address.
+alive() {
+  [ "$host" = tui ] && { tx has-session -t "=$1" 2>/dev/null && echo "$1"; return; }
+  hc get "$1" --json 2>/dev/null | jq -er 'select(.state == "live") | .address'
+}
+read_screen() { if [ "$host" = tui ]; then tx capture-pane -p -t "=$1:" 2>/dev/null; else hc read "$1" 2>/dev/null; fi; }
+end_program() { if [ "$host" = tui ]; then tx kill-session -t "=$1" 2>/dev/null; else hc kill "$1" >/dev/null 2>&1; fi; }
+# Presses KEYS (hc's names: q, shift+e, esc, pagedown) in program NAME. hc waits until ~3 s
+# after your last key there; tmux presses at once.
+press() {
+  local t=$1 k; shift
+  [ "$host" = tui ] || { hc keys "$t" "$@" >/dev/null; return; }
+  for k; do
+    case $k in shift+?) k=$(printf '%s' "${k#shift+}" | tr a-z A-Z) ;; esc) k=Escape ;; enter) k=Enter ;;
+      pageup) k=PageUp ;; pagedown) k=PageDown ;; esac
+    tx send-keys -t "=$t:" "$k" || return
+  done
+}
+# Sends MSG to AGENT as its next message. hc waits while the chat box looks mid-message (up to
+# 60 s after your last key); Herdr's agent prompt types it at once, and refuses while the agent
+# is on a question (75) or there is none (69), Plannotator's delivery codes.
+tell() {
+  [ "$host" = tui ] || { hc send "$1" "$2"; return; }
+  local err
+  err=$(herdr agent prompt "$1" "$2" 2>&1 >/dev/null) && return 0
+  echo "$err" >&2
+  case $err in *agent_blocked*) return 75 ;; *not_found* | *not\ found*) return 69 ;; *) return 1 ;; esac
+}
+agent_pid() {
+  [ "$host" = tui ] || { hc get "$1" --json 2>/dev/null | jq -r '.foreground.pid // empty'; return; }
+  herdr pane process-info --pane "$1" 2>/dev/null | jq -r '.result.process_info.foreground_process_group_id // empty'
+}
+# Runs ARGV in the background in CWD until it ends, as program NAME ("-": no name).
+background() {
+  local name=$1 cwd=$2 n=(); shift 2
+  if [ "$host" = tui ]; then
+    [ "$name" = - ] || n=(-s "$name")
+    tx new-session -d ${n[@]+"${n[@]}"} -c "$cwd" "$@"
+  else
+    [ "$name" = - ] || n=(--name "$name")
+    hc run --bg --no-parent --no-notify --rm ${n[@]+"${n[@]}"} --cwd "$cwd" -- "$@" >/dev/null
+  fi
+}
 
 # Anything uncommitted in DIR's repo?
 dirty() {
@@ -81,6 +150,14 @@ changed() {
 # Starts Neovim (ARGS) above the agent's pane, for a tab that has none.
 nvim_above() {
   local agent=$1 pane new; shift
+  if [ "$host" = tui ]; then
+    [ "$agent" != - ] || { echo "no Neovim or agent in this tab" >&2; return 1; }
+    new=$(herdr pane split "$agent" --direction down --no-focus | jq -r '.result.pane.pane_id // empty')
+    [ -n "$new" ] || return 1
+    herdr pane swap --source-pane "$new" --target-pane "$agent" >/dev/null
+    herdr pane run "$new" "$(printf '%q ' nvim "$@")" >/dev/null
+    view editor "$new"; return
+  fi
   pane=$(herdr-app ls | jq -r --arg t "$agent" 'first(.spaces[].tabs[].terminals[] | select(.terminal == $t)) | .pane // empty')
   [ -n "$pane" ] || { echo "no Neovim or agent in this tab" >&2; return 1; }
   new=$(herdr-app do pane.split --pane "$pane" --direction down \
@@ -118,9 +195,16 @@ files() {
   rm -f "$tmp"
 }
 
+# Every Neovim of this setup only: the desktop's are named after hc terminals (t…), the TUI's
+# are the pde session's panes'.
 inline() {
-  local s
-  for s in "$sock_dir"/*.sock; do [ -S "$s" ] && nvim --server "$s" --remote-expr "v:lua.require'pde'.toggle_inline()" >/dev/null 2>&1; done
+  local s socks p
+  if [ "$host" = tui ]; then
+    socks=$(for p in $(herdr pane list 2>/dev/null | jq -r '.result.panes[].pane_id'); do nv_sock "$p"; done)
+  else
+    socks=$(ls "$sock_dir"/t*.sock 2>/dev/null)
+  fi
+  for s in $socks; do [ -S "$s" ] && nvim --server "$s" --remote-expr "v:lua.require'pde'.toggle_inline()" >/dev/null 2>&1; done
   return 0
 }
 
@@ -133,6 +217,14 @@ search() {
     --delimiter : --preview 'bat --color=always --style=numbers --highlight-line {2} {1}' \
     --preview-window 'up,60%,border-bottom,+{2}+3/3,~3') || return 0
   edit "$1" "$2" "$PWD/$(cut -d: -f1 <<<"$hit")" "$(cut -d: -f2 <<<"$hit")" 2>>"$log"
+}
+
+# Go to file (the app's leader F): type part of a file's name, Enter opens it.
+find_file() {
+  local f
+  f=$(rg --files --hidden --glob '!.git' --glob '!.jj' | fzf --prompt 'file> ' \
+    --preview 'bat --color=always --style=numbers {}' --preview-window 'up,60%,border-bottom') || return 0
+  edit "$1" "$2" "$PWD/$f" 0 2>>"$log"
 }
 
 
@@ -148,28 +240,29 @@ watch() {
   local t=$1 screen had_disk=0 had_sent=0 had_ask="" disk sent ask
   # Start clean: notes sent in an earlier, unfinished round would still show; F archives them.
   for _ in $(seq 40); do
-    screen=$(hc read "$t" 2>/dev/null) || return 0
+    screen=$(read_screen "$t") || return 0
     grep -qE "Send|Sent|Copy" <<<"$screen" && break
     sleep 0.25
   done
-  grep -q "Sent ✓" <<<"$screen" && hc keys "$t" shift+f >/dev/null 2>&1
-  screen=$(hc read "$t" 2>/dev/null)
+  grep -q "Sent ✓" <<<"$screen" && press "$t" shift+f 2>/dev/null
+  screen=$(read_screen "$t")
   grep -q "the diff changed on disk" <<<"$screen" && had_disk=1
   grep -q "Sent ✓" <<<"$screen" && had_sent=1
-  while screen=$(hc read "$t" 2>/dev/null); do
+  while screen=$(read_screen "$t"); do
     disk=0 sent=0
     grep -q "the diff changed on disk" <<<"$screen" && disk=1
     grep -q "Sent ✓" <<<"$screen" && sent=1
     ask=$(grep -E '\? [a-z]+ [^·]+( · [a-z]+ [^·]+)+$' <<<"$screen" | tail -n 1 | sed 's/^ *//; s/ *$//')
     if [ $sent = 1 ] && [ $had_sent = 0 ]; then
-      hc keys "$t" shift+f >/dev/null 2>&1; sleep 0.5; hc keys "$t" q >/dev/null 2>&1; return 0
+      press "$t" shift+f 2>/dev/null; sleep 0.5; press "$t" q 2>/dev/null; return 0
     fi
     if [ $disk = 1 ] && [ $had_disk = 0 ]; then
       sleep 0.5
-      while hc read "$t" 2>/dev/null | grep -qE "esc cancels|esc clears"; do sleep 1; done
-      hc keys "$t" r >/dev/null 2>&1
+      while read_screen "$t" | grep -qE "esc cancels|esc clears"; do sleep 1; done
+      press "$t" r 2>/dev/null
     fi
-    if [ "$ask" != "$had_ask" ]; then
+    # The TUI popup shows the program's own bottom line, question included.
+    if [ "$host" = app ] && [ "$ask" != "$had_ask" ]; then
       if [ -n "$ask" ]; then ask "$t" "$ask"; else herdr-app do ask.close >/dev/null 2>&1; fi
     fi
     had_disk=$disk had_sent=$sent had_ask=$ask
@@ -196,7 +289,7 @@ goto() {
   local t=$1 n=$2 file="" out act="" k m was="" i screen last="" edge=0
   [[ $n =~ ^[0-9]+$ ]] || { echo "not a line number: $n" >&2; return 1; }
   for i in $(seq 40); do
-    screen=$(hc read "$t" 2>/dev/null) || { echo "no Plannotator review open in this tab" >&2; return 1; }
+    screen=$(read_screen "$t") || { echo "no Plannotator review open in this tab" >&2; return 1; }
     [ "$screen" = "$last" ] && { [ "$act" = down ] || [ "$act" = up ]; } && edge=1 # paging didn't move: the diff's top or bottom
     out=$(LC_ALL=C awk -F'│' -v n="$n" -v file="$file" -v edge="$edge" "$goto_awk" <<<"$screen")
     last=$screen
@@ -204,14 +297,14 @@ goto() {
     case $act in
       at) return 0 ;;
       lost) [ "$i" -gt 3 ] && { echo "no cursor in the diff: click a line, then try again" >&2; return 1; }
-        hc keys "$t" j >/dev/null ;;
+        press "$t" j ;;
       move | near)
         # The same screen after a move: the Files list had the keyboard (esc hands it back).
-        [ "$out" = "$was" ] && hc keys "$t" esc >/dev/null
-        if [ "$k" -lt 0 ]; then hc keys "$t" $(yes k | head -n "${k#-}") >/dev/null
-        elif [ "$k" -gt 0 ]; then hc keys "$t" $(yes j | head -n "$k") >/dev/null; fi
+        [ "$out" = "$was" ] && press "$t" esc
+        if [ "$k" -lt 0 ]; then press "$t" $(yes k | head -n "${k#-}")
+        elif [ "$k" -gt 0 ]; then press "$t" $(yes j | head -n "$k"); fi
         [ "$act" = near ] && { echo "line $n isn't in the diff: went to $m"; return 0; } ;;
-      down | up) hc keys "$t" "page$act" >/dev/null ;;
+      down | up) press "$t" "page$act" ;;
       *) echo "can't read the review" >&2; return 1 ;;
     esac
     was=$out
@@ -269,8 +362,8 @@ browser() {
   [ "$1" != - ] || { echo "no agent in this tab" >&2; return 1; }
   # The agent (or this key, earlier) already has one open on this repo: show that one instead
   # of a second, so your answer still goes back to whoever is waiting for it.
-  if url=$(review_url "$2"); then open "$url"; return 0; fi
-  hc run --bg --no-parent --no-notify --rm --cwd "$2" -- "$here/pde" browser-wait "$1" "$2" >/dev/null
+  if url=$(review_url "$2"); then command open "$url"; return 0; fi
+  background - "$2" "$here/pde" browser-wait "$1" "$2"
 }
 
 # The newest Plannotator browser review open on DIR's repo, as its address. Its server runs in
@@ -295,7 +388,7 @@ browser_wait() {
   msg=$(plannotator review --gate --json "$2" | jq -rRn '[inputs | fromjson? | objects | select(.decision)]
     | last | select(. and .decision != "dismissed")
     | if .decision == "approved" and .message == "" then "Code review: approved." else .message end')
-  [ -n "$msg" ] && hc send "$1" "$msg"
+  [ -n "$msg" ] && tell "$1" "$msg"
 }
 
 # The Plannotator Inbox in its own Chrome app window (leader I): no tabs or address bar, at its
@@ -306,9 +399,39 @@ inbox() {
   url=$(plannotator inbox --background 2>/dev/null | head -n 1)
   [ -n "$url" ] || { echo "the Inbox did not start" >&2; return 1; }
   for app in "$HOME/Applications/Chrome Apps.localized/"*Plannotator*.app "$HOME/Applications/Chrome Apps.localized/"*Inbox*.app; do
-    [ -d "$app" ] && { open -a "$app"; return 0; }
+    [ -d "$app" ] && { command open -a "$app"; return 0; }
   done
-  open -na "Google Chrome" --args --app="$url" --window-size=1200,900
+  command open -na "Google Chrome" --args --app="$url" --window-size=1200,900
+}
+
+# Google Calendar in its own Chrome window (the app's mods/gcal), or its installed Chrome app.
+calendar() {
+  local app="$HOME/Applications/Chrome Apps.localized/Google Calendar.app"
+  if [ -d "$app" ]; then command open -a "$app"
+  else command open -na "Google Chrome" --args --app=https://calendar.google.com --window-size=1100,800; fi
+}
+
+# The app's session clock (mods/session-clock, whose math this reuses) in the TUI's tab bar: how
+# long this work session has been active ("⏱ 42m"): your input (macOS HIDIdleTime) counts, a
+# pause over 5 minutes doesn't. Herdr runs it every minute.
+clock() {
+  local idle
+  idle=$(ioreg -r -c IOHIDSystem -d 1 | sed -n 's/.*"HIDIdleTime" = \([0-9]*\).*/\1/p' | head -n 1)
+  mkdir -p "$sock_dir"
+  STATE="$sock_dir/session-clock.json" IDLE_NS="${idle:-0}" node --input-type=module -e '
+    import { readFileSync, writeFileSync } from "node:fs";
+    import { tick, span } from "'"$HOME"'/.config/herdr-app/mods/session-clock/session.js";
+    const f = process.env.STATE; let s; try { s = JSON.parse(readFileSync(f, "utf8")); } catch {}
+    const n = tick(s, Date.now(), Number(process.env.IDLE_NS) / 1e6);
+    if (n !== s) writeFileSync(f, JSON.stringify(n));
+    console.log("⏱ " + span(n?.active));'
+}
+
+# Neovim NV's diff: inline <-> side by side (pde.lua toggle_split; the app's leader V).
+split_view() {
+  local s; s=$(nv_sock "$1")
+  [ -S "$s" ] || { echo "Neovim doesn't have the keyboard" >&2; return 1; }
+  nvim --server "$s" --remote-expr "luaeval('vim.schedule(require(\"pde\").toggle_split) or 1')" >/dev/null
 }
 
 # The browser review's one button, for the tab's Plannotator (leader ↩): with notes, send them (E; the
@@ -318,16 +441,17 @@ inbox() {
 # and approving ends the review at once (nothing to lose: no notes) and sends in the background.
 # Background means an hc terminal: Herdr ends whatever pde leaves running when it exits.
 submit() {
-  local agent=$1 name="annotate-$1" n msg what
+  local agent=$1 name n msg what
+  name="annotate-$(tname "$1")"
   alive "$name" >/dev/null || { echo "no Plannotator open in this tab" >&2; return 1; }
-  n=$(hc read "$name" 2>/dev/null | grep -oE '· [0-9]+ notes?' | tail -n 1 | grep -oE '[0-9]+')
+  n=$(read_screen "$name" | grep -oE '· [0-9]+ notes?' | tail -n 1 | grep -oE '[0-9]+')
   if [ "${n:-0}" -gt 0 ]; then
-    hc run --bg --no-parent --no-notify --rm -- hc keys "$name" shift+e >/dev/null
+    if [ "$host" = tui ]; then press "$name" shift+e; else background - "$HOME" hc keys "$name" shift+e; fi
     echo "sent"; return 0
   fi
   # Name what was approved (its header: "Uncommitted · 5 files +112 −7"), so an agent waiting
   # on more than one review knows which.
-  what=$(hc read "$name" 2>/dev/null | head -n 1 | sed -E 's/ · [0-9]+\/[0-9]+ viewed.*//; s/^ +//; s/ {2,}.*//')
+  what=$(read_screen "$name" | head -n 1 | sed -E 's/ · [0-9]+\/[0-9]+ viewed.*//; s/^ +//; s/ {2,}.*//')
   case $(plannotator_kind "$name") in
     doc) msg="Plan review: approved." ;;
     last) msg="Reply review: approved." ;;
@@ -335,9 +459,11 @@ submit() {
   esac
   # A review the agent waits on (pde request): the approval is what that prints.
   if [ -e "$sock_dir/answer-$agent" ]; then
-    echo "$msg" >"$sock_dir/answer-$agent"; hc kill "$name" >/dev/null 2>&1; echo approved; return 0
+    echo "$msg" >"$sock_dir/answer-$agent"; end_program "$name"; echo approved; return 0
   fi
-  hc kill "$name" >/dev/null 2>&1
+  end_program "$name"
+  # Herdr's agent prompt types it at once, so the TUI waits for it here.
+  if [ "$host" = tui ]; then tell "$agent" "$msg" 2>/dev/null && echo approved || echo "not-delivered $?"; return 0; fi
   # Its own terminal, so the send outlives the popup. hc holds it while the agent's chat box
   # looks mid-message; the popup waits on this terminal to say when it lands, then removes it.
   echo "approved $(hc run --bg --no-parent --no-notify --json -- hc send "$agent" "$msg" | jq -r .address)"
@@ -345,6 +471,7 @@ submit() {
 
 # Which Plannotator an annotate-<agent> terminal shows: review, doc (a file) or last (a reply).
 plannotator_kind() {
+  [ "$host" = tui ] && { tx show -v -t "=$1:" @kind 2>/dev/null; return; }
   hc get "$1" --json 2>/dev/null | jq -r '[.foreground.argv[] | select(. == "review" or . == "open" or . == "last")][0]
     | if . == "open" then "doc" elif . == "last" then "last" else "review" end'
 }
@@ -353,7 +480,7 @@ plannotator_kind() {
 # folder (sessions/<pid>.json), so Plannotator's `last` reads that agent and not a stale one.
 transcript() {
   local pid d f
-  pid=$(hc get "$1" --json 2>/dev/null | jq -r '.foreground.pid // empty')
+  pid=$(agent_pid "$1")
   [ -n "$pid" ] || return 1
   for d in "$HOME"/.claude*/; do
     f="${d}sessions/$pid.json"
@@ -366,8 +493,8 @@ transcript() {
 
 # The doc to review: the markdown file shown in the tab's Neovim, else the newest changed one.
 doc_file() {
-  local nv=$1 dir=$2 f=""
-  [ "$nv" != - ] && [ -S "$sock_dir/$nv.sock" ] && f=$(nvim --server "$sock_dir/$nv.sock" --remote-expr "expand('%:p')" 2>/dev/null)
+  local nv=$1 dir=$2 f="" s
+  [ "$nv" != - ] && s=$(nv_sock "$nv") && [ -S "$s" ] && f=$(nvim --server "$s" --remote-expr "expand('%:p')" 2>/dev/null)
   case $f in *.md | *.markdown | *.mdx) [ -f "$f" ] && { echo "$f"; return 0; } ;; esac
   changed "$dir" | grep -iE '\.(md|markdown|mdx)$' | tr '\n' '\0' | xargs -0 ls -t 2>/dev/null | head -n 1
 }
@@ -384,12 +511,16 @@ open() {
       # popup: `hc pane` with the four variables that say which agent gets the notes. The popup
       # shows at once; Plannotator finishes loading inside it.
       [ "$agent" != - ] || { echo "no agent in this tab" >&2; return 1; }
-      name="annotate-$agent"
+      name="annotate-$(tname "$agent")"
       if t=$(alive "$name"); then echo "$t $(plannotator_kind "$name")"; return 0; fi
       local args=() f tr info app apid
-      info=$(hc get "$agent" --json 2>/dev/null)
-      app=$(jq -r '.status.app // empty' <<<"$info"); [ "$app" = claude-code ] && app=claude
-      apid=$(jq -r '.foreground.pid // .pid // empty' <<<"$info")
+      if [ "$host" = tui ]; then
+        app=$(herdr pane get "$agent" 2>/dev/null | jq -r '.result.pane.agent // empty'); apid=$(agent_pid "$agent")
+      else
+        info=$(hc get "$agent" --json 2>/dev/null)
+        app=$(jq -r '.status.app // empty' <<<"$info"); [ "$app" = claude-code ] && app=claude
+        apid=$(jq -r '.foreground.pid // .pid // empty' <<<"$info")
+      fi
       case $kind in
         # Nothing uncommitted (jj often has the work in commits already): Plannotator's own list
         # of what to review (uncommitted, staged, a commit) instead of its too-big default.
@@ -399,6 +530,15 @@ open() {
           args=(open "$f") ;;
         last) args=(last --pid "$apid" --host "$app"); tr=$(transcript "$agent") && args+=(--session "$tr") ;;
       esac
+      # The TUI: the same Plannotator, but your notes go through `pde deliver` (Plannotator's
+      # delivery command) to Herdr's agent prompt, or to the agent waiting on it (pde request).
+      if [ "$host" = tui ]; then
+        tui_start "$name" "$kind" "$nv" "$agent" "$dir" env \
+          PLANNOTATOR_TUI_DELIVER_CMD="'$here/pde' deliver '$agent'" PLANNOTATOR_TUI_DELIVER_AGENT="$app" \
+          plannotator-tui hc pane "${args[@]}" || { echo "Plannotator did not start" >&2; return 1; }
+        alive "watch-$(tname "$agent")" >/dev/null || background "watch-$(tname "$agent")" "$dir" "$here/pde" watch "$name"
+        echo "$name $kind"; return 0
+      fi
       local hcbin; hcbin=$(command -v hc); [ -n "${answer:-}" ] && hcbin="$here/pde"
       t=$(hc run --bg --no-parent --no-notify --rm --name "$name" --cwd "$dir" -- env \
         PLANNOTATOR_TUI_HC_TERMINAL="$agent" PLANNOTATOR_TUI_DELIVER_AGENT="$app" \
@@ -410,16 +550,17 @@ open() {
         hc run --bg --no-parent --no-notify --rm --name "watch-$agent" -- "$here/pde" watch "$name" >/dev/null
       echo "$t $kind"; return 0 ;;
   esac
-  name="$kind-${agent/#-/$nv}"
+  name="$kind-$(tname "${agent/#-/$nv}")"
   if t=$(alive "$name"); then echo "$t $kind"; return 0; fi
   case $kind in
     git) if root=$(cd "$dir" && jj root 2>/dev/null); then argv=(jjui)
       elif root=$(cd "$dir" && git rev-parse --show-toplevel 2>/dev/null); then argv=(lazygit)
       else echo "Not in a repo: $dir" >&2; return 1; fi ;;
-    files | search) root=$(cd "$dir" && { jj root 2>/dev/null || git rev-parse --show-toplevel 2>/dev/null || pwd; })
+    files | search | find) root=$(cd "$dir" && { jj root 2>/dev/null || git rev-parse --show-toplevel 2>/dev/null || pwd; })
       argv=("$here/pde" "$kind" "$nv" "$agent") ;;
     *) echo "unknown popup: $kind" >&2; return 1 ;;
   esac
+  if [ "$host" = tui ]; then tui_start "$name" "$kind" "$nv" "$agent" "$root" "${argv[@]}" && echo "$name $kind"; return; fi
   # ponytail: --no-parent, so a popup left hidden outlives its tab until you quit it there.
   t=$(hc run --bg --no-parent --no-notify --rm --name "$name" --cwd "$root" -- "${argv[@]}" | jq -r '.address // empty')
   [ -n "$t" ] && echo "$t $kind"
@@ -433,23 +574,338 @@ open() {
 # Approve comes back here.
 request() {
   local agent=${HC_TERMINAL_ID:-} t r
+  [ "$host" = tui ] && agent=${HERDR_PANE_ID:-}
   [ -n "$agent" ] || { echo "run pde request from the agent's own terminal" >&2; return 1; }
   answer="$sock_dir/answer-$agent"
   mkdir -p "$sock_dir"; : >"$answer"
   t=$(open review - "$agent" "$PWD") || { rm -f "$answer"; return 1; }
-  herdr-app do popup.request >/dev/null 2>&1
-  # Until the review ends; hc checks in every hour, and a gone terminal is an ended one.
-  while r=$(hc wait "${t%% *}" --json --timeout 3600) && [ "$(jq -r .ended <<<"$r")" != true ]; do :; done
+  if [ "$host" = tui ]; then
+    tui_request "$agent" "${t%% *}"
+    while alive "${t%% *}" >/dev/null; do sleep 2; done
+    herdr pane report-metadata "$agent" --source pde --clear-token review >/dev/null 2>&1
+  else
+    herdr-app do popup.request >/dev/null 2>&1
+    # Until the review ends; hc checks in every hour, and a gone terminal is an ended one.
+    while r=$(hc wait "${t%% *}" --json --timeout 3600) && [ "$(jq -r .ended <<<"$r")" != true ]; do :; done
+  fi
   if [ -s "$answer" ]; then cat "$answer"; else echo "The review was closed with no answer."; fi
   rm -f "$answer"
+}
+
+# --- The Herdr TUI's pde session (herdr-pde): its keys, its popup, the keys inside the popup ---
+
+title() { case $1 in review) echo Review ;; doc) echo "Review doc" ;; last) echo "Comment on reply" ;;
+  git) echo Git ;; files) echo Files ;; search) echo Search ;; find) echo "Go to file" ;; *) echo PDE ;; esac; }
+slot() { case $1 in review | doc | last) echo plannotator ;; *) echo "$1" ;; esac; } # one Plannotator a tab
+notify() { herdr notification show "$1" --body "$2" >/dev/null 2>&1; }
+
+# The active tab's Neovim and agent panes ("-" when there is none) and its folder, as
+# "NV AGENT DIR" (context() in the app's popup mod). Herdr gives key commands the active tab.
+tui_context() {
+  local panes agent nv=- p dir
+  panes=$(herdr pane list 2>/dev/null | jq -c --arg t "${HERDR_ACTIVE_TAB_ID:-}" '[.result.panes[] | select(.tab_id == $t)]')
+  agent=$(jq -r 'first(.[] | select((.agent // "") != "") | .pane_id) // "-"' <<<"$panes")
+  for p in $(jq -r '.[] | select((.agent // "") == "") | .pane_id' <<<"$panes"); do
+    [ -S "$(nv_sock "$p")" ] && { nv=$p; break; }
+  done
+  dir=$(jq -r --arg a "$agent" --arg n "$nv" '(first(.[] | select(.pane_id == $a)) // first(.[] | select(.pane_id == $n)) // {})
+    | .foreground_cwd // .cwd // empty' <<<"$panes")
+  echo "$nv $agent ${dir:-${HERDR_ACTIVE_PANE_CWD:-$HOME}}"
+}
+
+# A popup's program: tmux session NAME running ARGV in DIR, with what it shows and the tab it
+# belongs to (for its bar and the keys inside it).
+tui_start() {
+  local name=$1 kind=$2 nv=$3 agent=$4 dir=$5; shift 5
+  tx new-session -d -s "$name" -c "$dir" -x 200 -y 50 "$@" || return
+  tx set -t "=$name:" @kind "$kind" \; set -t "=$name:" @nvim "$nv" \; set -t "=$name:" @agent "$agent" \; \
+    set -t "=$name:" @dir "$dir" \; set -t "=$name:" @title "$(title "$kind")" \; \
+    set -t "=$name:" @plannotator "$([ "$(slot "$kind")" = plannotator ] && echo 1)" 2>/dev/null
+  return 0
+}
+show_popup() { herdr plugin pane open --plugin pde --entrypoint popup --env "PDE_POPUP=$1" >/dev/null; }
+# The plugin's popup runs this: program PDE_POPUP until you hide it (it detaches) or it ends.
+popup() { exec env -u TMUX tmux -L pde -f "$HOME/.config/herdr-pde/plugin/tmux.conf" attach -t "=${PDE_POPUP:-}"; }
+
+# A key in the pde session (../config.toml): KIND for the active tab. A key command has no
+# screen, so what goes wrong shows as a toast.
+tui() {
+  local nv agent dir err
+  read -r nv agent dir <<<"$(tui_context)"
+  err=$(tui_do "$1" "$nv" "$agent" "$dir" "${2:-}" 2>&1 >/dev/null) || notify "$(title "$1")" "${err:-$1 failed}"
+}
+tui_do() {
+  local kind=$1 nv=$2 agent=$3 dir=$4 out
+  case $kind in
+    changed) open_changed "$nv" "$agent" "$dir" ;;
+    inline | inbox) "$kind" ;;
+    browser) browser "$agent" "$dir" ;;
+    editor) [ "$nv" = - ] || view editor "$nv" ;;
+    chat) [ "$agent" = - ] || view chat "$agent" ;;
+    cycle) cycle "$nv" "$agent" ;;
+    calendar) calendar ;;
+    split) [ "$nv" != - ] || { echo "no Neovim in this tab" >&2; return 1; }; split_view "$nv" ;;
+    menu) herdr plugin pane open --plugin pde --entrypoint menu --env "PDE_MENU=${5:-}" \
+      --env "HERDR_ACTIVE_TAB_ID=${HERDR_ACTIVE_TAB_ID:-}" --env "HERDR_ACTIVE_PANE_ID=${HERDR_ACTIVE_PANE_ID:-}" \
+      --env "HERDR_ACTIVE_WORKSPACE_ID=${HERDR_ACTIVE_WORKSPACE_ID:-}" --env "HERDR_ACTIVE_PANE_CWD=${HERDR_ACTIVE_PANE_CWD:-}" >/dev/null ;;
+    *) out=$(open "$kind" "$nv" "$agent" "$dir") || return
+      [ "${out#* }" = "$kind" ] || notify "$(title "${out#* }")" "Plannotator is already open in this tab. q there ends it, then try $(title "$kind") again."
+      show_popup "${out%% *}" ;;
+  esac
+}
+
+# A key inside a popup (ctrl+space + key, or a click on its bar; tmux.conf): KIND for the tab
+# popup SESSION belongs to, shown by tmux CLIENT. The key that shows the popup hides it, and
+# another popup's key shows that one instead.
+tui_key() {
+  local kind=$1 s=$2 c=$3 cur nv agent dir out who
+  cur=$(tx show -v -t "=$s:" @kind 2>/dev/null); nv=$(tx show -v -t "=$s:" @nvim 2>/dev/null)
+  agent=$(tx show -v -t "=$s:" @agent 2>/dev/null); dir=$(tx show -v -t "=$s:" @dir 2>/dev/null)
+  case $kind in
+    hide) tx detach-client -t "$c" ;;
+    submit)
+      [ "$(slot "$cur")" = plannotator ] || return 0
+      out=$(submit "$agent" 2>&1)
+      who=$(herdr pane get "$agent" 2>/dev/null | jq -r '.result.pane.agent // empty'); who=${who:-$agent} # claude, pi
+      case $out in
+        sent) tx display-message -c "$c" "Sending your notes to $who" ;;
+        approved) notify "Approved" "$who got it." ;; # the review ended, and the popup with it
+        not-delivered*) notify "Approval not delivered" "$who may be waiting on a question. Tell it yourself." ;;
+        *) tx display-message -c "$c" "$out" ;;
+      esac ;;
+    browser)
+      [ "$(slot "$cur")" = plannotator ] || return 0
+      out=$(browser "$agent" "$dir" 2>&1) && tx detach-client -t "$c" || tx display-message -c "$c" "$out" ;;
+    goto) # ctrl+space : and a line number (only in a code review)
+      [ "$cur" = review ] || return 0
+      out=$(goto "$s" "${4:-}" 2>&1)
+      [ -z "$out" ] || tx display-message -c "$c" "$out" ;;
+    review | doc | last | git | files | search)
+      [ "$(slot "$kind")" = "$(slot "$cur")" ] && { tx detach-client -t "$c"; return; }
+      out=$(open "$kind" "$nv" "$agent" "$dir" 2>&1) || { tx display-message -c "$c" "$out"; return; }
+      tx switch-client -c "$c" -t "=${out%% *}" ;;
+  esac
+}
+
+# Plannotator's delivery command in the TUI (PLANNOTATOR_TUI_DELIVER_CMD): your notes, on stdin,
+# go to AGENT, or to it as the answer it waits on (pde request). Exits with Plannotator's codes.
+deliver() {
+  local msg; msg=$(cat)
+  [ -e "$sock_dir/answer-$1" ] && { printf '%s\n' "$msg" >"$sock_dir/answer-$1"; return 0; }
+  tell "$1" "$msg"
+}
+
+# An agent waiting on your review (pde request): it shows at once when you're in the agent's
+# tab; elsewhere, a toast, and its agent says "needs review" in the sidebar until it ends
+# (the $review token in ~/.config/herdr-pde/config.toml).
+tui_request() {
+  local agent=$1 name=$2 panes
+  panes=$(herdr pane list 2>/dev/null | jq -c '.result.panes')
+  if jq -e --arg a "$agent" '(first(.[] | select(.focused)) .tab_id) == (first(.[] | select(.pane_id == $a)) .tab_id)' <<<"$panes" >/dev/null; then
+    show_popup "$name"; return
+  fi
+  herdr notification show "Review requested" --body "$agent is waiting on your review. Go to its tab, then ctrl+space a." --sound request >/dev/null 2>&1
+  herdr pane report-metadata "$agent" --source pde --token "review=needs review" >/dev/null 2>&1
+}
+
+# Editor and chat (the app's view mod): a tab's Neovim and its agent, one at a time and full size
+# (Herdr's zoom, which is the tab's: it shows the focused pane), or both, side by side or stacked.
+# Each tab keeps its own, in TAB MODE lines; a tab starts one at a time.
+modes="$sock_dir/tui-view"
+mode_of() { awk -v t="$1" '$1 == t { m = $2 } END { print m ? m : "one" }' "$modes" 2>/dev/null || echo one; }
+set_mode() {
+  mkdir -p "$sock_dir"
+  { grep -v "^$1 " "$modes" 2>/dev/null; echo "$1 $2"; } >"$modes.$$" && mv "$modes.$$" "$modes"
+}
+tab_of() { herdr pane get "$1" 2>/dev/null | jq -r '.result.pane.tab_id // empty'; }
+zoomed() { herdr pane layout --pane "$1" 2>/dev/null | jq -e '.result.layout.zoomed' >/dev/null; }
+
+# Shows PANE (editor or chat): one at a time, it fills the tab; else it takes the keyboard.
+view() {
+  local pane=$2
+  herdr pane zoom "$pane" --on >/dev/null # zoom on a pane focuses it
+  [ "$(mode_of "$(tab_of "$pane")")" = one ] || herdr pane zoom "$pane" --off >/dev/null
+}
+
+# One at a time > side by side > stacked > one at a time (leader S). Herdr can't turn a split
+# around or move a pane within its tab, so the chat goes to a tab of its own for a moment and
+# comes back right of or below the editor.
+cycle() {
+  local nv=$1 agent=$2 tab now next back=editor p
+  [ "$nv" != - ] && [ "$agent" != - ] || { echo "this tab needs Neovim and an agent" >&2; return 1; }
+  tab=$(tab_of "$nv")
+  [ "$(herdr pane get "$agent" | jq -r '.result.pane.focused')" = true ] && back=chat
+  if zoomed "$nv"; then now=one; else now=$(mode_of "$tab"); [ "$now" = stacked ] || now=side; fi
+  case $now in one) next=side ;; side) next=stacked ;; *) next=one ;; esac
+  set_mode "$tab" "$next"
+  if [ "$next" = one ]; then [ $back = chat ] && p=$agent || p=$nv; view "$back" "$p"; return; fi
+  herdr pane zoom "$nv" --off >/dev/null
+  p=$(herdr pane move "$agent" --new-tab --no-focus | jq -r '.result.move_result.pane.pane_id // empty')
+  [ -n "$p" ] || return 1
+  herdr pane move "$p" --tab "$tab" --split "$([ "$next" = side ] && echo right || echo down)" \
+    --target-pane "$nv" --no-focus >/dev/null
+  view "$back" "$([ $back = chat ] && echo "$p" || echo "$nv")"
+}
+
+# A tab with an editor and a chat starts one at a time the first time it shows (the pde
+# plugin's tab.focused and pane.agent_detected hooks). Showing the chat unless Neovim has focus.
+first_show() {
+  local tab=${1:-} panes nv=- agent p seen="$sock_dir/tui-seen"
+  [ -n "$tab" ] && ! grep -qx "$tab" "$seen" 2>/dev/null || return 0
+  panes=$(herdr pane list 2>/dev/null | jq -c --arg t "$tab" '[.result.panes[] | select(.tab_id == $t)]')
+  agent=$(jq -r 'first(.[] | select((.agent // "") != "") | .pane_id) // empty' <<<"$panes")
+  [ -n "$agent" ] || return 0
+  for p in $(jq -r '.[] | select((.agent // "") == "") | .pane_id' <<<"$panes"); do
+    [ -S "$(nv_sock "$p")" ] && { nv=$p; break; }
+  done
+  [ "$nv" != - ] || return 0
+  mkdir -p "$sock_dir"; echo "$tab" >>"$seen"
+  [ "$(mode_of "$tab")" = one ] && ! zoomed "$nv" || return 0
+  if [ "$(herdr pane get "$nv" | jq -r '.result.pane.focused')" = true ]; then view editor "$nv"; else view chat "$agent"; fi
+}
+
+# The which-key menu (ctrl+space space, the app's ctrl+space; ctrl+space m opens +spotify): the
+# app's leader keys, grouped the same way. Each works as ctrl+space + its key too; this lists
+# them, and runs one on a keypress. Dim ones are Herdr's own (=KEY: no command can run them).
+# space searches every row (the app's palette); backspace leaves +spotify; esc closes.
+MENU='Navigate|g|goto|=g
+Navigate|h|prev tab|tab -1
+Navigate|l|next tab|tab +1
+Navigate|c|new tab|herdr tab create --focus
+Navigate|r|rename tab|ask tab
+Navigate|W|rename space|ask workspace
+Navigate|1-9|tab N|tab N
+Navigate|X|close tab|herdr tab close "$T"
+Navigate|N|new space|herdr workspace create --focus
+Navigate|D|close space|herdr workspace close "$W"
+Navigate|F|go to file|pde find
+Navigate|w|picker|=w
+Panes|v|split right|herdr pane split "$P" --direction right --focus
+Panes|-|split down|herdr pane split "$P" --direction down --focus
+Panes|x|close pane|herdr pane close "$P"
+Panes|z|zoom pane|herdr pane zoom "$P" --toggle
+Panes|y|yazi|herdr plugin action invoke ray.file-explorer.open
+Panes|Y|yazi in a new tab|herdr plugin action invoke ray.file-explorer.open-tab
+Panes|P|rename pane|ask pane
+Panes|arrows|pane left/down/up/right|=arrows
+View|e|sidebar|=e
+View|E|editor|pde editor
+View|t|chat|pde chat
+View|S|one / side / stacked|pde cycle
+View|f|files|pde files
+View|j|git / jj|pde git
+View|i|inline diff|pde inline
+View|V|side by side / inline|pde split
+View|/|search|pde search
+View|Z|zen|=Z
+Agents|p|prev agent|=p
+Agents|n|next agent|=n
+Agents|alt+1-9|agent N|=alt+1-9
+Agents|O|open worktree|=O
+Agents|G|new worktree|=G
+Agents|a|review changes|pde review
+Agents|o|open changed files|pde changed
+Agents|A|review in browser|pde browser
+Agents|d|review doc|pde doc
+Agents|M|comment on reply|pde last
+Apps|space|palette|palette
+Apps|?|keys|=?
+Apps|s|settings|=s
+Apps|q|detach|=q
+Apps|m|+spotify|group Spotify
+Apps|C|calendar|pde calendar
+Apps|I|inbox|pde inbox'
+SPOTIFY='Spotify|o|open player|command open -a Spotify
+Spotify|p|play / pause|spotify playpause
+Spotify|n|next track|spotify next track
+Spotify|b|previous track|spotify previous track
+Spotify|+|louder|spotify set sound volume to (sound volume + 10)
+Spotify|-|quieter|spotify set sound volume to (sound volume - 10)'
+
+# One screen of ROWS in columns, which-key colors (Navigate blue, Panes cyan, View green, Agents
+# magenta, Apps yellow), and NOTE (or the keys' hint) below.
+menu_draw() {
+  printf '\033[H\033[2J'
+  local size; size=$(stty size 2>/dev/null || echo "24 100")
+  printf '%s\n' "$1" | awk -F'|' -v h="${size% *}" -v w="${size#* }" -v note="$2" '
+    BEGIN { c["Navigate"] = 4; c["Panes"] = 6; c["View"] = 2; c["Agents"] = 5; c["Apps"] = 3; c["Spotify"] = 2 }
+    { if ($1 != g) { g = $1; t = (g == "Spotify" ? "+spotify" : g); cell[++n] = sprintf("\033[1;3%dm%s\033[0m", c[g], t); len[n] = length(t) }
+      cell[++n] = sprintf("\033[3%dm%-8s\033[0m%s%s\033[0m", c[g], $2, ($4 ~ /^=/ ? "\033[2m" : ""), $3)
+      len[n] = 8 + length($3) }
+    END { rows = h - 3; if (rows < 1) rows = 1; cols = int((n + rows - 1) / rows); rows = int((n + cols - 1) / cols)
+      for (r = 1; r <= rows; r++) { line = " "
+        for (k = 0; k < cols; k++) { i = r + k * rows; if (i > n) continue
+          pad = 32 - len[i]; if (pad < 1) pad = 1; line = line cell[i] sprintf("%" pad "s", "") }
+        print line }
+      print ""
+      print " " (note != "" ? note : "\033[2mesc close · space search · dim: Herdr'"'"'s own key, press it after ctrl+space\033[0m") }'
+}
+
+# The pde plugin's menu popup: shows the rows, runs the one whose key you press.
+menu() {
+  local rows=$MENU key line note=""
+  [ "${PDE_MENU:-}" = spotify ] && rows=$SPOTIFY
+  while :; do
+    menu_draw "$rows" "$note"; note=""
+    IFS= read -rsn1 key || return 0
+    case $key in
+      $'\e') return 0 ;; # esc, or an arrow key: Herdr's own
+      ' ') key=space ;;
+      $'\x7f') [ "$rows" = "$SPOTIFY" ] && rows=$MENU; continue ;;
+      [1-9]) [ "$rows" = "$MENU" ] && { menu_run "tab N" "$key"; return 0; } ;;
+    esac
+    line=$(printf '%s\n' "$rows" | awk -F'|' -v k="$key" '$2 == k { print; exit }')
+    [ -n "$line" ] || return 0 # an unknown key just closes, as in the app
+    case ${line##*|} in
+      =*) note=$(printf '\033[33m%s is Herdr'"'"'s own key: press ctrl+space %s\033[0m' "$(cut -d'|' -f3 <<<"$line")" "${line##*|=}"); continue ;;
+      group\ *) rows=$SPOTIFY; continue ;;
+      palette) line=$(printf '%s\n' "$MENU" "$SPOTIFY" | grep -v '|=' | grep -v '|palette$' |
+          fzf --delimiter '|' --with-nth 1,3,2 --prompt 'palette> ') || return 0 ;;
+    esac
+    menu_run "${line##*|}" "$key"
+    return 0
+  done
+}
+
+# Runs a menu row's ACTION (KEY: the 1-9 pressed). pde actions wait for this popup to close:
+# Herdr shows one popup at a time.
+menu_run() {
+  local a=$1 k=$2 T=${HERDR_ACTIVE_TAB_ID:-} P=${HERDR_ACTIVE_PANE_ID:-} W=${HERDR_ACTIVE_WORKSPACE_ID:-} name tabs i n
+  case $a in
+    pde\ *) tx new-session -d -e "HERDR_ACTIVE_TAB_ID=$T" -e "HERDR_ACTIVE_PANE_ID=$P" -e "HERDR_ACTIVE_WORKSPACE_ID=$W" \
+        -e "HERDR_ACTIVE_PANE_CWD=${HERDR_ACTIVE_PANE_CWD:-}" "sleep 0.3; '$here/pde' tui ${a#pde }" ;;
+    tab\ *) tabs=$(herdr tab list --workspace "$W" | jq -r '.result.tabs | sort_by(.number) | .[].tab_id')
+      case ${a#tab } in
+        N) name=$(sed -n "${k}p" <<<"$tabs") ;;
+        *) n=$(wc -l <<<"$tabs"); i=$(grep -nx "$T" <<<"$tabs" | cut -d: -f1)
+          i=$(( (i - 1 + ${a#tab } + n) % n + 1 )); name=$(sed -n "${i}p" <<<"$tabs") ;;
+      esac
+      [ -n "$name" ] && herdr tab focus "$name" ;;
+    ask\ *) printf '\n new name: '; IFS= read -r name; [ -n "$name" ] || return 0
+      case ${a#ask } in tab) herdr tab rename "$T" "$name" ;; workspace) herdr workspace rename "$W" "$name" ;;
+        pane) herdr pane rename "$P" "$name" ;; esac ;;
+    spotify\ *) osascript -e "tell application \"Spotify\" to ${a#spotify }" ;;
+    *) eval "$a" ;; # a herdr command, with $T $P $W
+  esac >/dev/null 2>&1
 }
 
 cmd=${1:-}; shift || true
 case $cmd in
   open | changed | base | edit | files | search | watch | submit | browser | inline | inbox | goto | ask | request) "$cmd" "$@" ;;
+  tui | popup | deliver | view) "$cmd" "$@" ;; # the Herdr TUI's pde session (herdr-pde)
+  tui-key) tui_key "$@" ;;
+  menu) menu ;;
+  clock) clock ;; # the tab bar's session clock
+  find) find_file "$@" ;; # the Go to file popup
+  # The pde plugin's event hooks (tab.focused, pane.agent_detected).
+  tui-seen) # the event's tab, or its pane's (pane.agent_detected names only the pane)
+    ev=${HERDR_PLUGIN_EVENT_JSON:-null}
+    t=$(jq -r '[.. | objects | .tab_id? // empty] | first // empty' <<<"$ev")
+    [ -n "$t" ] || t=$(tab_of "$(jq -r '[.. | objects | .pane_id? // empty] | first // empty' <<<"$ev")")
+    first_show "$t" ;;
   requests) ls "$sock_dir" 2>/dev/null | sed -n 's/^answer-//p' ;; # agents waiting on a review
   review-url) review_url "$@" ;;
   browser-wait) browser_wait "$@" ;;
   open-changed) open_changed "$@" ;;
-  *) sed -n '2,23p' "$0"; exit 2 ;;
+  *) sed -n '2,27p' "$0"; exit 2 ;;
 esac
