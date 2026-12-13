@@ -103,6 +103,16 @@ a live file when the repo copy is newer. ~/.claude/settings.json is in
 AeroSpace owns cmd-b, cmd-m, cmd-q, cmd-left/right and cmd-shift-alt-arrows: never bind those here.
 The Herdr TUI (~/.config/herdr) is separate and must stay untouched.
 
+The same setup also runs in the Herdr TUI as a trial (2026-12-11): `herdr-pde` (dotfiles
+~/.local/bin) starts its own session `pde` with its own config (~/.config/herdr-pde/config.toml,
+a copy of the TUI's plus these keys on ctrl+space) and plugin (~/.config/herdr-pde/plugin: the
+popups, the menu, a tab.focused hook). `herdr-pde undo` removes the session and plugin; plain
+`herdr` is never touched. `pde` serves both: PDE_HOST=tui (set by herdr-pde) switches it from hc
+terminals to Herdr pane ids, and popup programs run in tmux sessions (tmux -L pde) the popup
+attaches to, so hiding keeps them. Plannotator delivers through `pde deliver` (its
+PLANNOTATOR_TUI_DELIVER_CMD) to `herdr agent prompt`. Neovim's pde.lua is on where `M.on`
+(desktop, or PDE_HOST=tui). Any change to pde must keep both hosts working.
+
 ctrl+space menu (mods/leader) keys match the Herdr TUI's prefix keys (~/.config/herdr/config.toml
 plus Herdr's defaults): v / - split, x close, z zoom, c new tab, r rename tab, X close tab, 1-9 tab,
 h / l tabs, arrows pane, P rename pane, p / n agent, ⌥1-9 agent N, N new space, W rename space,
@@ -112,5 +122,5 @@ side by side V, open changed o, send / approve ↩. No desktop equivalent: detac
 edit scrollback (E stays editor), resize mode, theme picker.
 
 `agent-resume` (0px block in pde): after a reboot or core crash, types the resume command into each
-recovered terminal (claude --resume <id>, pi --continue, nvim). State: data/agent-resume/state.json.
+recovered terminal (claude --resume <id>, pi --continue, nvim). State: data/agent-resume/state.json; log.txt says what each start found pending, what it resumed, and why a resume failed (retried every 10 s for 2 minutes).
 A terminal back with a new shell pid = lost; same pid = the person quit, forgotten. Header comment in main.js.

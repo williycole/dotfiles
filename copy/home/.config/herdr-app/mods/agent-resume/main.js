@@ -7,7 +7,9 @@
 // - terminal back with a different shell pid and nothing running in it: it came
 //   back from a loss, so type the resume command into it (`hc send`);
 // - same shell pid: the person quit the program on purpose, forget it.
-// Pending entries whose terminal never shows up expire after 2 minutes.
+// Pending entries whose terminal never shows up expire after 2 minutes. A send that
+// fails stays pending and is tried again next tick. data/agent-resume/log.txt says
+// what was resumed, what failed and why, and what each start found pending.
 //
 // Draws nothing. A mod only runs while its block is in the shown layout, so the
 // pde layout keeps a 0px block for it, like nav.
@@ -50,6 +52,7 @@ export default class AgentResume extends View {
       this.text = await readTextFile(this.file).catch(() => null);
       this.pending = this.text ? JSON.parse(this.text) : {};
       this.until = Date.now() + 120_000;
+      await this.log(`start: pending ${Object.keys(this.pending).join(" ") || "none"}`);
       this.busy = false;
     });
     cx.timer.every(10_000, (cx) => {
@@ -66,24 +69,49 @@ export default class AgentResume extends View {
     const { terminals } = JSON.parse((await hc(["ls", "--json"])).stdout);
     const next = {};
     for (const { address } of terminals) {
-      const t = JSON.parse((await hc(["get", address])).stdout);
-      if (t.state !== "live" || !t.keep) continue;
-      const fg = t.foreground && !SHELLS.test(t.foreground.name.split("/").pop()) ? t.foreground : null;
       const old = this.pending[address];
-      delete this.pending[address];
-      if (old && !fg && old.shell !== t.pid) {
-        await hc(["send", address, old.cmd]);
-        continue;
+      // One terminal failing never stops the others; its entry stays pending for the next tick.
+      try {
+        const t = JSON.parse((await hc(["get", address])).stdout);
+        if (t.state !== "live" || !t.keep) continue;
+        const fg = t.foreground && !SHELLS.test(t.foreground.name.split("/").pop()) ? t.foreground : null;
+        delete this.pending[address];
+        if (old && !fg && old.shell !== t.pid) {
+          // hc() resolves with the exit code instead of throwing, so check it.
+          const sent = await hc(["send", address, old.cmd]);
+          if (sent.code) throw new Error(sent.stderr.trim() || `hc send exited ${sent.code}`);
+          await this.log(`resumed ${address}: ${old.cmd}`);
+          continue;
+        }
+        const cmd = fg && (await resumeCommand(fg));
+        if (cmd) next[address] = { shell: t.pid, cmd };
+      } catch (e) {
+        if (old) this.pending[address] = old;
+        await this.log(`${address} not resumed yet: ${e.message ?? e}`);
       }
-      const cmd = fg && (await resumeCommand(fg));
-      if (cmd) next[address] = { shell: t.pid, cmd };
     }
     if (Date.now() > this.until) this.pending = {};
     const text = JSON.stringify({ ...this.pending, ...next }, null, 1);
     if (text !== this.text) {
-      await writeTextFile(this.file, text, this.text);
-      this.text = text;
+      // Rejects when the file changed since our last write (another copy of this mod, an
+      // edit): take what is there as the snapshot and write again next tick, or saving
+      // would stop for good.
+      try {
+        await writeTextFile(this.file, text, this.text);
+        this.text = text;
+      } catch (e) {
+        this.text = await readTextFile(this.file).catch(() => null);
+        await this.log(`state.json changed elsewhere, writing it again: ${e.message ?? e}`);
+      }
     }
+  }
+
+  // ponytail: log.txt grows a few lines per restart; trim it if it ever gets big.
+  // Herdr's fs has no appendFile; async so nothing here can throw past the caller.
+  async log(line) {
+    const file = `${this.dir}/log.txt`;
+    const text = await fs.readFile(file, "utf8").catch(() => "");
+    await fs.writeFile(file, `${text}${new Date().toISOString()} ${line}\n`).catch(() => {});
   }
 
   render() {
