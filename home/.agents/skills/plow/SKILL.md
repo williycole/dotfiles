@@ -350,6 +350,12 @@ Per-phase gate, one section at a time:
    1. **See it run.** A UI change gets screenshots or the running app. Nothing to look at is itself
       an answer, so say so rather than skipping the rung.
 
+      **When the change has a design, the screenshots are design | app pairs**, one per design frame
+      the section touches, docked and full screen, with a drift list: every difference marked
+      "fixed" or "on purpose, because…" for the reviewer to approve. App screenshots on their own are
+      not a UI review: the reviewer cannot see drift without the design beside them. Never call a
+      screen done because it works.
+
       When the diff touches layout, this rung is the `ui-evidence` skill, not the agent's
       discretion: before/after pairs at a fixed viewport, rendered as one page. Its one
       precondition is that the "before" shots were captured **before the first edit**, so decide

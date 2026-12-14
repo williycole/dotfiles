@@ -6,7 +6,7 @@ The single source of truth for how agents work in this repo. Read before acting.
 
 - Never push without the exact words "push this".
 - Never approve or merge a PR/MR. Developers are the only merge gate; AI-opened ones are drafts.
-- Never force-push a shared or in-review branch.
+- Force-push only your own branch. Never force-push `main` or a branch someone else is working on.
 - Run the project's local check (see Stack) before any push, and fix what it finds.
 - "Read-only" means no edits: read, search and read-only commands only.
 
