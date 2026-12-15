@@ -60,8 +60,8 @@ fi
 # same versions this mac runs, so new machines reproduce this setup.
 # ========================================
 # Elixir (via elixir-lang official installer)
-export PATH="$HOME/.elixir-install/installs/otp/28.1/bin:$PATH"
-export PATH="$HOME/.elixir-install/installs/elixir/1.19.5-otp-28/bin:$PATH"
+export PATH="$HOME/.elixir-install/installs/otp/29.2/bin:$PATH"
+export PATH="$HOME/.elixir-install/installs/elixir/1.20.5-otp-29/bin:$PATH"
 
 # fnm (node version manager)
 command -v fnm &>/dev/null && eval "$(fnm env --use-on-cd)"
