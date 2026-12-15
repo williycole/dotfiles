@@ -46,7 +46,7 @@ See `openspec/README.md`.
 | Think an idea through | `/opsx:explore` |
 | Plan a change | `/opsx:propose` |
 | Check the plan against the code before building | `spec-check` |
-| Build it | `plow`, or `/opsx:apply` |
+| Build it | `/opsx:apply` |
 | Review the diff before a human does | `/code-review --fix` |
 | Human review | however the developer reviews (e.g. `plannotator review`) |
 

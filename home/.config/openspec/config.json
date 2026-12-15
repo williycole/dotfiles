@@ -17,8 +17,7 @@
     "sync",
     "archive",
     "bulk-archive",
-    "verify",
-    "onboard"
+    "verify"
   ],
   "completionTipSeen": true,
   "standaloneTipSeen": true
