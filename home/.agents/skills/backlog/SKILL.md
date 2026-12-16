@@ -40,7 +40,7 @@ The `Source`/`Promote after` lines are the useful discipline — they say where 
 
 ## Steps
 
-1. Find the ideas dir: the nearest `openspec/ideas/`. If the repo still has the old `openspec/backlog/` instead, write there in the same shape and mention that devops-backlog's `scripts/backlog-to-ideas.sh` switches it. If there is no `openspec/` here, say so and stop — this is an openspec-only skill.
+1. Find the ideas dir: the nearest `openspec/ideas/` (create it if the repo has `openspec/` but no `ideas/`). Always write there, with the header. If the repo still has an old `openspec/backlog/` folder, say so in one line and leave it alone; moving it is the person's call. If there is no `openspec/` here, say so and stop — this is an openspec-only skill.
 2. Slug it: `<area>-<short-descriptor>`, kebab, lowercase, a few words. Match sibling filenames.
 3. Write `openspec/ideas/<slug>.md` in the shape above. Fill the header (`id` = slug, both times = now) and `Source` with who raised it and today's date. Cross-link a related change/backlog slug when you know one.
 4. Batch: if the user threw several ideas at once, write one file per idea in a single pass.
