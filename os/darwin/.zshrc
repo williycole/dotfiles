@@ -88,6 +88,8 @@ export SMART_SPLITS_HERDR_PASSTHROUGH_RE='^(lazygit|jjui|lazydocker|harlequin|bt
 # CLAUDE & OPENCODE
 # ========================================
 export CLAUDE_CONFIG_DIR=~/.claude-work
+# Phone session: text Claude over iMessage; caffeinate keeps the Mac awake
+alias cci='caffeinate -i claude --channels plugin:imessage@claude-plugins-official'
 
 # ZENNOTES (ZENNOTES_VAULT is shared in common.sh)
 alias znv='open -a ZenNotes'
