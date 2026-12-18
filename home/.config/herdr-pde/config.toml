@@ -61,8 +61,13 @@ detach = "prefix+q"
 open_notification_target = "prefix+alt+o"
 rename_tab = "prefix+r"         # tmux: bind r rename-window (default was prefix+shift+t)
 resize_mode = "prefix+ctrl+r"   # evicted by rename_tab (default was prefix+r)
+# pde: resize without a mode, same keys as the app (herdr's own suggested keys).
+resize_pane_left = "ctrl+shift+alt+left"
+resize_pane_right = "ctrl+shift+alt+right"
+resize_pane_up = "ctrl+shift+alt+up"
+resize_pane_down = "ctrl+shift+alt+down"
 
-toggle_sidebar = ["prefix+e", "prefix+shift+z"]  # pde: shift+z is the app's zen (one at a time is already zoomed)
+toggle_sidebar = "prefix+e"  # pde: prefix+shift+z is zen (below), as in the app
 edit_scrollback = "prefix+alt+e"  # pde: prefix+shift+e is the editor, as in the app
 
 # tmux: bind T new-window "ghostty +list-themes"
@@ -132,15 +137,20 @@ description = "navigate right (neovim/herdr)"
 
 [ui]
 show_agent_labels_on_pane_borders = true
-# pde: the app's session clock (pde clock).
-tab_bar_right = [{ type = "command", command = "~/.local/bin/pde clock", interval_seconds = 60, timeout_seconds = 10 }]
+# pde: "2 hidden" while the zoom hides panes past the editor or chat (pde zoom-mark), and the
+# app's session clock (pde clock).
+tab_bar_right = [
+  { type = "command", command = "~/.local/bin/pde zoom-mark", interval_seconds = 2, timeout_seconds = 5 },
+  { type = "command", command = "~/.local/bin/pde clock", interval_seconds = 60, timeout_seconds = 10 },
+]
 
+# The two lines marked "pde zen" go quiet while zen is on (ctrl+space shift+z; pde zen).
 [ui.toast]
 # pde: inside Herdr, as in the app ("terminal" sends them to Ghostty, which hides them while focused).
-delivery = "herdr"
+delivery = "herdr"  # pde zen
 
 [ui.sound]
-enabled = true
+enabled = true  # pde zen
 
 # Plugin: mroth.jj-status — jj bookmark + status tokens for the spaces sidebar.
 # The built-in `branch` row is git-only and reads empty under jj, where `@` is
@@ -165,6 +175,14 @@ key = "prefix+d"
 type = "shell"
 command = "~/.local/bin/pde tui doc"
 description = "Review doc (the markdown file in Neovim)"
+
+# Zen, as the app's: the pane zoomed, Ghostty in macOS full screen, everything quiet. Herdr can't
+# hide the sidebar from a command: prefix+e does that.
+[[keys.command]]
+key = "prefix+shift+z"
+type = "shell"
+command = "~/.local/bin/pde tui zen"
+description = "Zen (full screen, quiet)"
 
 [[keys.command]]
 key = "prefix+shift+m"

@@ -13,7 +13,12 @@ own (shared `view.modes`). `view.editor` / `view.chat`: tab bar Editor / Chat, c
 leader t. Zen (leader Z, `view.zen`) hides the status bar and sidebar (status-row, sidebar) and
 shrinks the tab bar to a 30px empty strip (tabs-names draws nothing while shared `view.zen` is
 set): hidden outright, macOS's window buttons (root traffic_lights [12,16]) sat on the pane title.
-Shared `view.zen` = { hid, tabs: old px } to bring back exactly what was showing.
+Zen also zooms the focused pane (if nothing is) and runs `pde zen on|off`: macOS full screen
+(aerospace macos-native-fullscreen), Do Not Disturb ("Zen on"/"Zen off" Shortcuts), Herdr's sounds
+(settings.json) and the TUI's, peon, read-aloud; toast-names drops pop-ups while zen is on.
+Shared `view.zen` = { hid, tabs: old px, zoomed } to bring back exactly what was showing. The tab
+bar's "N hidden" (tabs-names) counts panes a zoom hides, past the editor/chat pair one at a time
+hides; the TUI's tab bar has the same (`pde zoom-mark`).
 Everything else is a popup (below): no side panels, no Files sidebar.
 
 Our mods: `view`, `popup` + `popup-bar`, `leader` (ctrl+space which-key popup drawn like Neovim's LazyVim

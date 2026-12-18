@@ -18,7 +18,14 @@ import * as names from "./names.js";
 const DOT = { error: "blocked", warning: "working", success: "done", info: "accent" };
 
 export default class Toast extends View {
+  // view: zen is quiet, so a pop-up that comes then closes at once.
+  init() {
+    this.zen = Boolean(shared("view.zen"));
+    if (this.zen) closeOverlay(props()?.overlay);
+  }
+
   render(cx) {
+    if (this.zen) return div();
     const t = theme();
     const p = props() ?? {};
     const login = /^([a-z0-9][a-z0-9_.-]{0,31}) needs login; run hc machine login \1$/.exec(p.body ?? "");

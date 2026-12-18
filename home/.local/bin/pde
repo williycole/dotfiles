@@ -644,6 +644,7 @@ tui_do() {
     chat) [ "$agent" = - ] || view chat "$agent" ;;
     cycle) cycle "$nv" "$agent" ;;
     calendar) calendar ;;
+    zen) tui_zen ;;
     split) [ "$nv" != - ] || { echo "no Neovim in this tab" >&2; return 1; }; split_view "$nv" ;;
     menu) herdr plugin pane open --plugin pde --entrypoint menu --env "PDE_MENU=${5:-}" \
       --env "HERDR_ACTIVE_TAB_ID=${HERDR_ACTIVE_TAB_ID:-}" --env "HERDR_ACTIVE_PANE_ID=${HERDR_ACTIVE_PANE_ID:-}" \
@@ -762,6 +763,85 @@ first_show() {
   mkdir -p "$sock_dir"; echo "$tab" >>"$seen"
   [ "$(mode_of "$tab")" = one ] && ! zoomed "$nv" || return 0
   if [ "$(herdr pane get "$nv" | jq -r '.result.pane.focused')" = true ]; then view editor "$nv"; else view chat "$agent"; fi
+}
+
+# The tab bar's zoom mark (../config.toml's tab_bar_right): how many panes the zoom hides in the
+# active tab, past the editor or chat that one at a time hides anyway. Nothing when none are.
+zoom_mark() {
+  local panes tab n p
+  panes=$(herdr pane list 2>/dev/null | jq -c '.result.panes') || return 0
+  tab=${HERDR_ACTIVE_TAB_ID:-$(jq -r 'first(.[] | select(.focused)) .tab_id // empty' <<<"$panes")}
+  panes=$(jq -c --arg t "$tab" '[.[] | select(.tab_id == $t)]' <<<"$panes")
+  n=$(jq length <<<"$panes")
+  [ "$n" -gt 1 ] && zoomed "$(jq -r '.[0].pane_id' <<<"$panes")" || return 0
+  n=$((n - 1))
+  if [ "$(mode_of "$tab")" = one ] && jq -e 'any(.[]; (.agent // "") != "")' <<<"$panes" >/dev/null; then
+    for p in $(jq -r '.[] | select((.agent // "") == "") | .pane_id' <<<"$panes"); do
+      [ -S "$(nv_sock "$p")" ] && { n=$((n - 1)); break; }
+    done
+  fi
+  [ "$n" -gt 0 ] && echo "$n hidden"
+  return 0
+}
+
+# Zen (the app's leader Z, ctrl+space shift+z here): the window in macOS full screen, and quiet.
+# `pde zen on|off` (no word: the other one). Quiet is Do Not Disturb (the "Zen on" and "Zen off"
+# Shortcuts, made once in the Shortcuts app), Herdr's sounds and pop-ups in the app and here,
+# Claude Code's sounds (peon) and read-aloud. Off turns back on only what zen turned off.
+zen_file="$sock_dir/zen"
+zen() {
+  local to=${1:-} say=$HOME/.claude/.say-on
+  [ -n "$to" ] || { [ -e "$zen_file" ] && to=off || to=on; }
+  if [ "$to" = on ]; then
+    [ -e "$zen_file" ] && return 0
+    mkdir -p "$sock_dir"
+    { [ -e "$say" ] && echo say
+      peon status 2>/dev/null | grep -q paused || echo peon
+      [ "$(jq -r '.sounds.enabled' "$app_settings" 2>/dev/null)" = false ] || echo app
+    } >"$zen_file"
+    shortcuts run "Zen on" >/dev/null 2>&1
+    rm -f "$say"; peon pause >/dev/null 2>&1
+    app_sounds false; tui_sounds off
+    aerospace macos-native-fullscreen on >/dev/null 2>&1
+  else
+    [ -e "$zen_file" ] || return 0
+    shortcuts run "Zen off" >/dev/null 2>&1
+    grep -qx say "$zen_file" && touch "$say"
+    grep -qx peon "$zen_file" && peon resume >/dev/null 2>&1
+    grep -qx app "$zen_file" && app_sounds true
+    tui_sounds on
+    aerospace macos-native-fullscreen off >/dev/null 2>&1
+    rm -f "$zen_file"
+  fi
+  return 0
+}
+# Herdr's sounds and pop-ups: the app's sounds (settings.json, live; mods/toast-names drops pop-ups
+# in zen) and this session's (the lines marked "pde zen" in ../config.toml, then a reload).
+app_settings=$HOME/.config/herdr-app/settings.json
+app_sounds() {
+  local json
+  json=$(jq --argjson on "$1" '.sounds.enabled = $on' "$app_settings") && printf '%s\n' "$json" >"$app_settings"
+}
+tui_sounds() {
+  local f; f=$(readlink -f "$HOME/.config/herdr-pde/config.toml") || return 0
+  if [ "$1" = off ]; then
+    sed -i '' -e 's/^delivery = "herdr"\(.*# pde zen\)/delivery = "off"\1/' -e 's/^enabled = true\(.*# pde zen\)/enabled = false\1/' "$f"
+  else
+    sed -i '' -e 's/^delivery = "off"\(.*# pde zen\)/delivery = "herdr"\1/' -e 's/^enabled = false\(.*# pde zen\)/enabled = true\1/' "$f"
+  fi
+  HERDR_SESSION=pde herdr server reload-config >/dev/null 2>&1
+  return 0
+}
+# This session's zen key: zen, with the active pane zoomed (unzoomed after, if zen zoomed it).
+tui_zen() {
+  local p=${HERDR_ACTIVE_PANE_ID:-} z="$sock_dir/zen-zoom"
+  if [ -e "$zen_file" ]; then
+    [ -s "$z" ] && herdr pane zoom "$(cat "$z")" --off >/dev/null 2>&1
+    rm -f "$z"; zen off
+  else
+    if [ -n "$p" ] && ! zoomed "$p"; then herdr pane zoom "$p" --on >/dev/null 2>&1 && echo "$p" >"$z"; fi
+    zen on
+  fi
 }
 
 # The which-key menu (ctrl+space space, the app's ctrl+space; ctrl+space m opens +spotify): the
@@ -896,6 +976,8 @@ case $cmd in
   tui-key) tui_key "$@" ;;
   menu) menu ;;
   clock) clock ;; # the tab bar's session clock
+  zoom-mark) zoom_mark ;; # the tab bar's "2 hidden"
+  zen) zen "$@" ;; # the app's zen (mods/view); here, ctrl+space shift+z runs `pde tui zen`
   find) find_file "$@" ;; # the Go to file popup
   # The pde plugin's event hooks (tab.focused, pane.agent_detected).
   tui-seen) # the event's tab, or its pane's (pane.agent_detected names only the pane)
