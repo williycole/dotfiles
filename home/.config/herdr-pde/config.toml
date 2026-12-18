@@ -283,3 +283,24 @@ key = "prefix+shift+c"
 type = "shell"
 command = "~/.local/bin/pde tui calendar"
 description = "Google Calendar"
+
+# Annotate terminal text (plugin plannotator/herdr-annotate, shared with plain herdr, no keys
+# there). Select text, prefix+b comments on it; collect several; prefix+shift+b sends them all as
+# the focused agent's next message. The app has the same keys (mods/pointwise-annotate).
+[[keys.command]]
+key = "prefix+b"
+type = "plugin_action"
+command = "annotate.capture"
+description = "annotate selected text"
+
+[[keys.command]]
+key = "prefix+shift+b"
+type = "plugin_action"
+command = "annotate.send-archive"
+description = "send annotations to the agent"
+
+[[keys.command]]
+key = "prefix+k"
+type = "plugin_action"
+command = "annotate.manage"
+description = "list / edit annotations"

@@ -888,6 +888,9 @@ Agents|o|open changed files|pde changed
 Agents|A|review in browser|pde browser
 Agents|d|review doc|pde doc
 Agents|M|comment on reply|pde last
+Agents|b|annotate selected text|=b
+Agents|B|send annotations to agent|=B
+Agents|k|list annotations|=k
 Apps|space|palette|palette
 Apps|?|keys|=?
 Apps|s|settings|=s

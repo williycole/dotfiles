@@ -129,3 +129,11 @@ edit scrollback (E stays editor), resize mode, theme picker.
 `agent-resume` (0px block in pde): after a reboot or core crash, types the resume command into each
 recovered terminal (claude --resume <id>, pi --continue, nvim). State: data/agent-resume/state.json; log.txt says what each start found pending, what it resumed, and why a resume failed (retried every 10 s for 2 minutes).
 A terminal back with a new shell pid = lost; same pid = the person quit, forgotten. Header comment in main.js.
+
+Terminal-text annotations, same keys in both hosts (2026-12-21): select text (Shift+drag in
+programs that take the mouse), leader `b` adds it with a note, `k` lists, `B` sends all as one
+message to the tab's agent. App: `mods/pointwise-annotate`, a copy of Kandera/herdr-pointwise-annotate
+without its right-click menu fork; the leader opens its window with props { add | send } (header
+comment). TUI: plugin plannotator/herdr-annotate (capture / send-archive / manage on prefix+b /
+shift+b / k in ~/.config/herdr-pde/config.toml; its send needs the agent pane focused). The
+two keep separate lists.

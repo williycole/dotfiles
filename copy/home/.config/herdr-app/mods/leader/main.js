@@ -41,6 +41,9 @@ const worktree = (action, size) => (f) =>
   openOverlay({ mod: "worktree", kind: "dialog", ...size, props: { space: f.space, folder: f.cwd ?? undefined, action } });
 
 const mod = (name) => () => run("mod.open", { name });
+// Terminal-text annotations (mods/pointwise-annotate; the TUI's herdr-annotate on the same keys).
+const notes = (p) => (f) => openOverlay({ mod: "pointwise-annotate", kind: "window", key: "pointwise-annotate",
+  keep: true, width: 560, height: 520, props: p(f) });
 const row = (key, label, go, icon, bind, extra = {}) => ({ key, label, go, icon, bind, ...extra });
 
 // Icons: Nerd Font (Font Awesome range). Colors: the theme's ansi, one per group.
@@ -97,6 +100,9 @@ const GROUPS = [
     row("d", "review doc", popup("doc"), ""),
     row("M", "comment on reply", popup("last"), ""),
     row("enter", "send / approve review", popup("submit"), ""),
+    row("b", "annotate selected text", notes((f) => ({ add: f.terminal })), "\uf075"),
+    row("B", "send annotations to agent", notes(() => ({ send: true })), "\uf1d8"),
+    row("k", "list annotations", notes(() => ({})), "\uf0ca"),
     row(":", "go to line", null, "\uf292", null, { when: reviewing, entry: true }),
   ]],
   ["Apps", "ansi3", [
