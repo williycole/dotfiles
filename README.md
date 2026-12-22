@@ -54,6 +54,7 @@ What is copied today, and why a link doesn't work for it:
 | `.claude/settings.json` | `copy/home/` | Claude Code saves it by writing a new file, which replaces the link. |
 | `.config/plannotator-tui/config.toml` | `copy/home/` | No reason recorded. It can probably be a link. |
 | `.config/karabiner/karabiner.json` | `copy/os/darwin/` | Karabiner rewrites it on save. |
+| `.colima/default/colima.yaml` | `copy/os/darwin/` | Colima rewrites it on `colima start` with flags. |
 | `.config/godot/editor_settings-4.7.tres` | `copy/os/linux/` | Godot rewrites it, with Linux-only paths. |
 
 How the copy commands behave:

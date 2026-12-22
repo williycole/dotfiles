@@ -125,7 +125,13 @@ packages:
 
   # ── containers ────────────────────────────────────────────
   # Nobara: podman/podman-docker are HOST base (admin-installed Phase 2), NOT here.
-  - { name: docker, cask: docker } # mac: Docker Desktop (unchanged)
+  # mac: no Docker Desktop (dropped 2026-12-22). Colima runs the engine VM; the CLI
+  # and plugins come from brew. ~/.docker/config.json (os/darwin/) points docker at
+  # brew's plugin dir and the Keychain cred helper.
+  - { name: colima, brew: colima }
+  - { name: docker, brew: docker } # mac: CLI only
+  - { name: docker-buildx, brew: docker-buildx }
+  - { name: docker-credential-helper, bin: docker-credential-osxkeychain, brew: docker-credential-helper }
   - { name: docker-compose, brew: docker-compose } # mac; linux uses host podman-compose (Phase 2)
   - {
       name: lazydocker,       brew: lazydocker,
