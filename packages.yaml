@@ -246,7 +246,7 @@ packages:
   - { name: pyenv, brew: pyenv }
 
   # ── npm globals (all OSes, via mise node) ─────────────────
-  - { name: pi, npm: "@earendil-works/pi-coding-agent" } # pi coding agent (2nd agent alongside Claude; extensions installed in bin/install-packages)
+  # pi: official installer in bin/install-packages (managed install, pinned deps), not npm -g.
   - { name: openspec, npm: "@fission-ai/openspec" } # spec-driven workflow CLI (`openspec` — used across both agents)
   - { name: agent-skill-manager, npm: agent-skill-manager } # asm — cross-agent skill inventory/manager
   - { name: typescript, npm: typescript }

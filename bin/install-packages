@@ -432,6 +432,13 @@ command -v claude >/dev/null 2>&1 && ok "claude (already installed)" || {
   curl -fsSL https://claude.ai/install.sh | bash >/dev/null 2>&1 && ok "claude" || fail "claude"
 }
 
+# pi coding agent: official installer, a managed install in ~/.pi/agent (pinned deps via its
+# npm-shrinkwrap) linked as ~/.local/bin/pi, which common.sh already puts on PATH, so it leaves
+# the rc alone. Replaced `npm -g` (2026-12-28). `pi update` keeps it current afterwards.
+command -v pi >/dev/null 2>&1 && ok "pi (already installed)" || {
+  curl -fsSL https://pi.dev/install.sh | sh >/dev/null 2>&1 && ok "pi" || fail "pi"
+}
+
 # agent skills / extensions — four ownership rules, see README §Agents & skills:
 #   1. Plugin-owned (caveman/context-mode/playwright/ponytail): the plugin ships the skill.
 #      Never also place a copy in the shared store — that double-loads it.
@@ -467,7 +474,7 @@ if command -v pi >/dev/null 2>&1; then
     git:github.com/DietrichGebert/ponytail git:github.com/jonjonrankin/pi-caveman; do
     pi install "$ext" >/dev/null 2>&1 && ok "pi: $ext" || fail "pi: $ext"
   done
-else fail "pi not on PATH — pi extensions skipped (npm i -g @earendil-works/pi-coding-agent first)"; fi
+else fail "pi not on PATH — pi extensions skipped (run the pi installer above first)"; fi
 
 #   omp (oh-my-pi): auto-discovers skills from ~/.claude/skills (no copy needed); only
 #     plugin-format tools install here. Marketplace surface is Claude-compatible. Static list.
