@@ -66,7 +66,6 @@
 **/.pi/agent/extensions/herdr-agent-state.ts
 **/.omp/agent/extensions/herdr-omp-agent-state.ts
 **/.config/opencode/plugins/herdr-agent-state.js
-**/.cursor/herdr-agent-state.sh
 **/.claude/skills/plannotator-annotate
 **/.claude/skills/plannotator-last
 **/.claude/skills/plannotator-review

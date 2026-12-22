@@ -44,13 +44,6 @@
       "enabled": true
     },
     {
-      "name": "cursor",
-      "label": "Cursor",
-      "global": "~/.cursor/rules",
-      "project": ".cursor/rules",
-      "enabled": true
-    },
-    {
       "name": "copilot",
       "label": "GitHub Copilot",
       "global": "~/.github/instructions",

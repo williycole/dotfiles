@@ -90,8 +90,8 @@ alias cliamp='cliamp --provider spotify'
 # pi profiles, the pi half of ccp/ccw. Only credentials differ per profile.
 # pi's own auth.json (openai-codex, opencode-go) follows PI_CODING_AGENT_DIR.
 # The claude-bridge provider follows CLAUDE_CONFIG_DIR, the same dir ccp/ccw set,
-# so pi reuses those logins instead of adding a third. cursor keeps its creds in
-# the cursor CLI and google reads $GEMINI_API_KEY, so neither one is per-profile.
+# so pi reuses those logins instead of adding a third. google reads
+# $GEMINI_API_KEY, so it is not per-profile.
 # The rest (settings.json, extensions, the 1.4G npm dir) links back to
 # ~/.pi/agent, which keeps one config to maintain instead of three. Credentials
 # and projects-memory are the exceptions, since work project notes have no
@@ -118,7 +118,7 @@ _pi() {
   CLAUDE_CONFIG_DIR="$HOME/.claude-$profile" PI_CODING_AGENT_DIR="$dir" pi "$@"
 }
 alias pp='_pi personal --provider claude-bridge --models "claude-bridge/*,openai-codex/*"'
-alias pw='_pi work --models "cursor/*,google/*,claude-bridge/*"'
+alias pw='_pi work --models "google/*,claude-bridge/*"'
 alias f='yazi'
 
 # ========================================
