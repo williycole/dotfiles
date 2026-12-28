@@ -12,8 +12,9 @@ The single source of truth for how agents work in this repo. Read before acting.
 
 ## Workflow
 
-Spec-driven via OpenSpec (`openspec/`): `backlog → propose → apply → archive`.
-See `openspec/README.md`.
+Spec-driven via OpenSpec (`openspec/`): `ideas → propose → apply → archive`, with `/wayfinder` maps for
+efforts too big to decide in one session. See `openspec/README.md`; tracker conventions for
+skills that "publish to the issue tracker": `docs/agents/issue-tracker.md`.
 
 - The OpenSpec change is the source of truth. If something isn't decided in its docs, stop and
   ask; don't make a product decision silently.
@@ -42,7 +43,9 @@ See `openspec/README.md`.
 
 | Task | Skill |
 |------|-------|
-| Park an idea for later | `/backlog` (a note in `openspec/backlog/`) |
+| Park an idea for later | `/backlog` (a note in `openspec/ideas/`) |
+| Chart an effort too big for one session | `/wayfinder` (a map in `openspec/wayfinder/<effort>/`) |
+| Decide one ticket in one sitting | `/grilling` |
 | Think an idea through | `/opsx:explore` |
 | Plan a change | `/opsx:propose` |
 | Check the plan against the code before building | `spec-check` |

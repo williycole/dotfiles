@@ -120,6 +120,12 @@ status` shows what differs between `~` and the repo. `just` lists the rest.
 - **Agent skills.** Real files in `home/.agents/skills/`; `just link` symlinks
   them and `just install` points each agent at them. Plannotator's skills are
   not in the repo: its installer rewrites them on every update.
+- **Standard project layout.** Every repo plans the same way: OpenSpec
+  (`openspec/specs`, `changes`, `ideas`) plus wayfinder maps at
+  `openspec/wayfinder/<effort>/` (`map.md`, `issues/NN-<slug>.md`, `research/`),
+  with tracker rules in `docs/agents/issue-tracker.md`. The `project-init` skill
+  sets it up or brings a repo in line; the canonical copy of the layout is its
+  `templates/` (`home/.agents/skills/project-init/templates/`).
 - **Check wiring.** `just dots-doctor` reports dangling links.
 
 Rules the scripts follow: nothing deletes in `~`; a failure is reported by
