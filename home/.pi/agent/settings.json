@@ -1,5 +1,5 @@
 {
-  "lastChangelogVersion": "1.4.0",
+  "lastChangelogVersion": "1.12.0",
   "defaultThinkingLevel": "high",
   "theme": "terminal",
   "quietStartup": true,
@@ -32,7 +32,16 @@
     "git:github.com/jonjonrankin/pi-caveman",
     "npm:pi-peon-adapter",
     "npm:pi-vim",
-    "npm:pi-elixir"
+    "npm:pi-elixir",
+    "git:github.com/Antseed/pi-antseed"
   ],
-  "tuiMode": "fullscreen"
+  "tuiMode": "fullscreen",
+  "extensionChangelogVersions": {
+    "{\"source\":\"npm:pi-web-access\",\"scope\":\"user\"}": "0.49.0",
+    "{\"source\":\"npm:pi-subagents\",\"scope\":\"user\"}": "0.91.0",
+    "{\"source\":\"npm:pi-lens\",\"scope\":\"user\"}": "4.9.0",
+    "{\"source\":\"npm:pi-elixir\",\"scope\":\"user\"}": "0.8.5"
+  },
+  "defaultProvider": "claude-bridge",
+  "defaultModel": "claude-opus-5-5"
 }
