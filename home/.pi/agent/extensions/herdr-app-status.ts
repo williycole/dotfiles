@@ -1,6 +1,20 @@
-// Reports pi's state to the Herdr desktop app as OSC 7501 (idle / working / blocked).
+// Reports pi's state to the Herdr desktop app as OSC 7501 (idle / working / blocked), and which
+// session it has open, by pid (~/.pi/agent/herdr-pids/<pid>.json, like Claude Code's
+// sessions/<pid>.json), so the app's agent-resume mod reopens that session after Herdr restarts.
 // Inside the Herdr TUI (HERDR_ENV=1) it stays silent: Herdr's own pi integration reports there.
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+
+const pidDir = `${homedir()}/.pi/agent/herdr-pids`;
+const remember = (session: string | undefined): void => {
+  const file = `${pidDir}/${process.pid}.json`;
+  try {
+    if (!session) return void rmSync(file, { force: true });
+    mkdirSync(pidDir, { recursive: true });
+    writeFileSync(file, JSON.stringify({ session }));
+  } catch {} // only a restart's convenience: never in pi's way
+};
 
 type State = "idle" | "working" | "blocked" | "clear";
 type Out = { isTTY?: boolean; write(sequence: string): unknown };
@@ -26,6 +40,7 @@ export function register(pi: ExtensionAPI, env: Record<string, string | undefine
   pi.on("session_start", (_event, ctx) => {
     if (ctx.mode !== "tui") return;
     root = true;
+    remember(ctx.sessionManager.getSessionFile());
     active = ctx.isIdle() === false;
     publish();
   });
@@ -47,8 +62,9 @@ export function register(pi: ExtensionAPI, env: Record<string, string | undefine
     busy = Math.max(0, busy + (v.active ? 1 : -1));
     publish();
   });
+  // agent-resume has read the session by now (every 10 s), and the next session_start writes it again.
   pi.on("session_shutdown", () => {
-    if (root) report("clear");
+    if (root) { report("clear"); remember(undefined); }
     root = false;
   });
 }

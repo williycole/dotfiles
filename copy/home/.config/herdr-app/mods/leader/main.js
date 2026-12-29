@@ -1,8 +1,11 @@
 // Leader: a which-key popup for ctrl+space, mirroring the Herdr TUI prefix
 // (~/.config/herdr/config.toml), drawn like Neovim's which-key (LazyVim): one list in the
 // bottom-right corner, `key -> icon label`, sorted the way which-key sorts. One keypress runs an
-// action and closes it; a group key (m: +spotify) opens its list, backspace goes back; Esc,
-// ctrl+space, a click beside it or any unknown key just closes it; ctrl+d / ctrl+u scroll.
+// action and closes it. Like which-key, the list narrows: the everyday keys are one press, the rest
+// sit in groups (g +go to, r +review, n +notes, a +agents, s +spaces, t +tabs, p +panes, w +worktree,
+// o +open, m +spotify, , +settings) whose key swaps in that group's list (title "⌃␣ » +review");
+// backspace goes back; Esc, ctrl+space, a click beside it or any unknown key just closes it;
+// ctrl+d / ctrl+u scroll. The TUI's menu (pde menu) has the same groups on the same keys.
 // Every Herdr shortcut has a row, with its direct key (from keys.json) on the right. Keys match
 // the Herdr TUI's prefix keys (~/.config/herdr/config.toml and its defaults: v split, c new tab,
 // 1-9 tab, ⌥1-9 agent, W rename space, G / O new / open worktree...); what only this app has
@@ -41,6 +44,10 @@ const worktree = (action, size) => (f) =>
   openOverlay({ mod: "worktree", kind: "dialog", ...size, props: { space: f.space, folder: f.cwd ?? undefined, action } });
 
 const mod = (name) => () => run("mod.open", { name });
+// The OpenSpec board for the focused repo, in the browser (pde board; the TUI's prefix+shift+k).
+const board = (f) => exec(`${home()}/.local/bin/pde`, ["board", f.cwd ?? home()])
+  .then((r) => r.code && failed("OpenSpec board")(r.stderr.trim() || "pde board failed"))
+  .catch(failed("OpenSpec board"));
 // Terminal-text annotations (mods/pointwise-annotate; the TUI's herdr-annotate on the same keys).
 const notes = (p) => (f) => openOverlay({ mod: "pointwise-annotate", kind: "window", key: "pointwise-annotate",
   keep: true, width: 560, height: 520, props: p(f) });
@@ -49,67 +56,91 @@ const row = (key, label, go, icon, bind, extra = {}) => ({ key, label, go, icon,
 // Icons: Nerd Font (Font Awesome range). Colors: the theme's ansi, one per group.
 const GROUPS = [
   ["Navigate", "ansi4", [
-    row("g", "goto", mod("goto"), "", "mod.open:goto"),
+    // Going somewhere, one group: anything (agents, panes, tabs, spaces), a file, text, a space.
+    row("g", "+go to", null, "\uf124", null, { kids: [
+      row("g", "anything", mod("goto"), "", "mod.open:goto"),
+      row("f", "a file", mod("go-to-file"), "", "mod.open:go-to-file"),
+      row("/", "text in files", popup("search"), "", "popup.search"),
+      row("s", "a space (sidebar)", mod("pde-picker"), "\uf009"),
+    ] }),
     row("h", "prev tab", () => run("tab.prev"), "", "tab.prev"),
     row("l", "next tab", () => run("tab.next"), "", "tab.next"),
-    row("c", "new tab", (f) => run("tab.new", { space: f.space }), "", "tab.new"),
-    row("r", "rename tab", (f) => run("tab.rename", { id: f.tab }), "", "tab.rename"),
-    row("W", "rename space", (f) => run("space.rename", { id: f.space }), ""),
     row("1-9", "tab N", (_f, k) => run("tab.select", { index: Number(k) }), "\uf2d0", "tab.select:1"),
-    row("X", "close tab", (f) => run("tab.close", { id: f.tab }), "\uf00d", "tab.close"),
-    row("N", "new space", () => run("space.new"), "\uf067", "space.new"),
-    row("D", "close space", (f) => run("space.close", { id: f.space }), "\uf00d", "space.close"),
-    row("F", "go to file", mod("go-to-file"), "", "mod.open:go-to-file"),
-    row("w", "picker", mod("picker"), "", "mod.open:picker"),
+    row("s", "+spaces", null, "\uf009", null, { kids: [
+      row("1-9", "space N", (_f, k) => run("space.select", { index: Number(k) }), "\uf009", "space.select:1"),
+      row("N", "new space", () => run("space.new"), "\uf067", "space.new"),
+      row("D", "close space", (f) => run("space.close", { id: f.space }), "\uf00d", "space.close"),
+      row("W", "rename space", (f) => run("space.rename", { id: f.space }), ""),
+      row("w", "picker", mod("pde-picker"), "", "mod.open:pde-picker"),
+    ] }),
+    // The TUI's W is Herdr's own sidebar-by-keyboard (navigate mode); here the picker is closest.
+    row("W", "jump to a space", mod("pde-picker"), "\uf009"),
+    row("t", "+tabs", null, "\uf2d0", null, { kids: [
+      row("c", "new tab", (f) => run("tab.new", { space: f.space }), "", "tab.new"),
+      row("r", "rename tab", (f) => run("tab.rename", { id: f.tab }), "", "tab.rename"),
+      row("x", "close tab", (f) => run("tab.close", { id: f.tab }), "\uf00d", "tab.close"),
+    ] }),
   ]],
   ["Panes", "ansi6", [
-    row("v", "split right", (f) => run("pane.split", { direction: "right", ...pane(f) }), "", "pane.split:right"),
-    row("-", "split down", (f) => run("pane.split", { direction: "down", ...pane(f) }), "", "pane.split:down"),
-    row("x", "close pane", (f) => run("pane.close", pane(f)), "", "pane.close"),
     row("z", "zoom pane", (f) => run("pane.zoom", pane(f)), "", "pane.zoom"),
-    row("y", "yazi", (f) => run("pane.split", { direction: "right", argv: ["yazi"], ...pane(f) }), ""),
-    row("Y", "yazi in a new tab", (f) => run("tab.new", { space: f.space, argv: ["yazi"] }), "\uf07c"),
-    row("P", "rename pane", (f) => run("pane.rename", pane(f)), "\uf044", "pane.rename"),
     row("left", "pane left", () => run("pane.go", { direction: "left" }), "\uf060", "pane.go:left"),
     row("down", "pane below", () => run("pane.go", { direction: "down" }), "\uf063", "pane.go:down"),
     row("up", "pane above", () => run("pane.go", { direction: "up" }), "\uf062", "pane.go:up"),
     row("right", "pane right", () => run("pane.go", { direction: "right" }), "\uf061", "pane.go:right"),
+    row("p", "+panes", null, "\uf0db", null, { kids: [
+      row("v", "split right", (f) => run("pane.split", { direction: "right", ...pane(f) }), "", "pane.split:right"),
+      row("-", "split down", (f) => run("pane.split", { direction: "down", ...pane(f) }), "", "pane.split:down"),
+      row("x", "close pane", (f) => run("pane.close", pane(f)), "", "pane.close"),
+      row("P", "rename pane", (f) => run("pane.rename", pane(f)), "\uf044", "pane.rename"),
+      row("y", "yazi", (f) => run("pane.split", { direction: "right", argv: ["yazi"], ...pane(f) }), ""),
+      row("Y", "yazi in a new tab", (f) => run("tab.new", { space: f.space, argv: ["yazi"] }), "\uf07c"),
+      row("left", "swap left", (f) => run("pane.swap", { direction: "left", ...pane(f) }), "\uf060", "pane.swap:left"),
+      row("down", "swap down", (f) => run("pane.swap", { direction: "down", ...pane(f) }), "\uf063", "pane.swap:down"),
+      row("up", "swap up", (f) => run("pane.swap", { direction: "up", ...pane(f) }), "\uf062", "pane.swap:up"),
+      row("right", "swap right", (f) => run("pane.swap", { direction: "right", ...pane(f) }), "\uf061", "pane.swap:right"),
+    ] }),
   ]],
   ["View", "ansi2", [
     row("e", "sidebar", () => run("layout.toggle", { id: "sidebar" }), ""),
     row("E", "editor", view("editor"), "", "tabs-names.toggle-editor"),
-    row("t", "chat", view("chat"), "", "view.chat"),
+    row("c", "chat", view("chat"), "", "view.chat"),
     row("S", "one / side / stacked", view("cycle"), ""),
     row("f", "files", popup("files"), "", "popup.files"),
     row("j", "git / jj", popup("git"), "", "popup.git"),
-    row("i", "inline diff", mod("nvim-diff"), "", "mod.open:nvim-diff"),
-    row("V", "side by side / inline", splitView, "", null, { when: inNeovim }),
     row("/", "search", popup("search"), "", "popup.search"),
-    row("H", "hide names", () => run("hide-names.toggle"), "", "hide-names.toggle"),
     row("Z", "zen", view("zen"), ""),
   ]],
   ["Agents", "ansi5", [
-    row("p", "prev agent", () => run("agent.prev"), "", "agent.prev"),
-    row("n", "next agent", () => run("agent.next"), "", "agent.next"),
     row("⌥1-9", "agent N", (_f, k) => run("agent.select", { index: Number(k) }), "", "agent.select:1"),
-    row("O", "open worktree", worktree("open", { width: 560, height: 480 }), ""),
-    row("G", "new worktree", worktree("new", { width: 460, height: 280 }), ""),
-    row("a", "review changes", popup("review"), "", "popup.review"),
-    row("o", "open changed files", popup("changed"), ""),
-    row("A", "review in browser", popup("browser"), ""),
-    row("d", "review doc", popup("doc"), ""),
-    row("M", "comment on reply", popup("last"), ""),
     row("enter", "send / approve review", popup("submit"), ""),
-    row("b", "annotate selected text", notes((f) => ({ add: f.terminal })), "\uf075"),
-    row("B", "send annotations to agent", notes(() => ({ send: true })), "\uf1d8"),
-    row("k", "list annotations", notes(() => ({})), "\uf0ca"),
     row(":", "go to line", null, "\uf292", null, { when: reviewing, entry: true }),
+    row("a", "+agents", null, "\uf0c0", null, { kids: [
+      row("p", "prev agent", () => run("agent.prev"), "", "agent.prev"),
+      row("n", "next agent", () => run("agent.next"), "", "agent.next"),
+      row("1-9", "agent N", (_f, k) => run("agent.select", { index: Number(k) }), "\uf0c0", "agent.select:1"),
+    ] }),
+    row("r", "+review", null, "\uf06e", null, { kids: [
+      row("a", "review changes", popup("review"), "", "popup.review"),
+      row("A", "review in browser", popup("browser"), ""),
+      row("d", "review doc", popup("doc"), ""),
+      row("M", "comment on reply", popup("last"), ""),
+      row("o", "open changed files", popup("changed"), ""),
+      row("i", "inline diff", mod("nvim-diff"), "", "mod.open:nvim-diff"),
+      row("V", "side by side / inline", splitView, "", null, { when: inNeovim }),
+    ] }),
+    row("n", "+notes", null, "\uf075", null, { kids: [
+      row("b", "annotate selected text", notes((f) => ({ add: f.terminal })), "\uf075"),
+      row("B", "send annotations to agent", notes(() => ({ send: true })), "\uf1d8"),
+      row("k", "list annotations", notes(() => ({})), "\uf0ca"),
+    ] }),
+    row("w", "+worktree", null, "\ue725", null, { kids: [
+      row("G", "new worktree", worktree("new", { width: 460, height: 280 }), ""),
+      row("O", "open worktree", worktree("open", { width: 560, height: 480 }), ""),
+    ] }),
   ]],
   ["Apps", "ansi3", [
     row("space", "palette", () => run("app.palette"), "", "app.palette"),
     row("?", "keys", () => run("app.help"), "", "app.help"),
-    row("s", "settings", () => run("app.settings"), "\uf013", "app.settings"),
-    row("q", "quick actions", mod("quick-actions"), "", "mod.open:quick-actions"),
     row("m", "+spotify", null, "", null, { kids: [
       row("o", "open player", mod("spotify-mini"), "", "mod.open:spotify-mini"),
       row("p", "play / pause", () => run("spotify-mini.toggle"), "", "spotify-mini.toggle"),
@@ -119,10 +150,20 @@ const GROUPS = [
       row("-", "quieter", () => run("spotify-mini.quieter"), "", "spotify-mini.quieter"),
       row("l", "like", () => run("spotify-mini.like"), "", "spotify-mini.like"),
     ] }),
-    row("C", "calendar", mod("gcal"), "", "mod.open:gcal"),
-    row("I", "inbox", () => exec(`${home()}/.local/bin/pde`, ["inbox"]).catch(failed("Inbox")), ""),
-    row("u", "usage", mod("agent-usage"), "", "mod.open:agent-usage"),
-    row("L", "layout", () => run("layout.switch"), "", "layout.switch"),
+    row("o", "+open", null, "\uf08e", null, { kids: [
+      row("K", "openspec board", board, "\uf0db"),
+      row("C", "calendar", mod("gcal"), "", "mod.open:gcal"),
+      row("i", "inbox (terminal)", popup("inbox-tui"), "", "popup.inbox-tui"),
+      row("I", "inbox (browser)", () => exec(`${home()}/.local/bin/pde`, ["inbox"]).catch(failed("Inbox")), ""),
+      row("m", "markdown preview", popup("md"), "\uf48a", "popup.md"),
+      row("u", "usage", mod("agent-usage"), "", "mod.open:agent-usage"),
+    ] }),
+    row(",", "+settings", null, "\uf013", null, { kids: [
+      row("s", "settings", () => run("app.settings"), "\uf013", "app.settings"),
+      row("L", "layout", () => run("layout.switch"), "", "layout.switch"),
+      row("H", "hide names", () => run("hide-names.toggle"), "", "hide-names.toggle"),
+      row("q", "quick actions", mod("quick-actions"), "", "mod.open:quick-actions"),
+    ] }),
   ]],
 ];
 // Every row knows its group's color.
@@ -160,7 +201,7 @@ function chord(k) {
 function direct(bind, all) {
   if (!bind) return "";
   const hit = all.find((k) => k.action === bind && !k.keys.includes(" ") && !/^(mod|terminal)/.test(k.section));
-  return hit ? chord(hit.keys) + (bind === "agent.select:1" || bind === "tab.select:1" ? "-9" : "") : "";
+  return hit ? chord(hit.keys) + (/^(agent|tab|space)\.select:1$/.test(bind) ? "-9" : "") : "";
 }
 const ROW = 22; // px, for ctrl+d / ctrl+u
 
@@ -235,7 +276,7 @@ export default class Leader extends View {
         .child(div().flex_1().min_w(24))
         .child(div().text_color(c(8, t.dim)).child(direct(r.bind, all)));
     const hint = (k, word) => h_flex().gap(5).child(div().text_color(c(4, t.accent)).child(k)).child(div().italic().text_color(c(8, t.dim)).child(word));
-    const title = "⌃␣" + (this.line !== null ? " :" : this.group ? ` ${this.group.key}` : "");
+    const title = "⌃␣" + (this.line !== null ? " :" : this.group ? ` » ${this.group.label}` : ""); // which-key's "␣ » +search"
     const entry = h_flex().h(ROW).items_center().child(div().text_color(c(4, t.accent)).child(":"))
       .child(div().text_color(c(11, t.foreground)).child(this.line ?? "")).child(div().w(8).h(16).bg(t.foreground))
       .child(div().pl(12).italic().text_color(c(8, t.dim)).child("go to line"));

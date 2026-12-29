@@ -10,8 +10,9 @@
 #                                 one above the agent.
 #   pde open-changed NVIM AGENT DIR  open the changed files in the tab's Neovim (pde.lua
 #                                 open_changed, also <leader>gO there), or start one with them.
-#   pde inline                    red/green on or off in every Neovim (leader i).
-#   pde inbox                     the Plannotator Inbox in its own app window (leader I).
+#   pde inline                    red/green on or off in every Neovim (leader r i).
+#   pde inbox                     the Plannotator Inbox in its own app window (leader o I); leader o i
+#                                 is the terminal Inbox, a popup like git (pde open inbox-tui).
 #   pde files | search NVIM AGENT the programs behind those popups: yazi, or ripgrep + fzf.
 #   pde watch TERM                beside a Plannotator popup: refresh it, finish the round once sent.
 #   pde submit AGENT              the popup's one button (leader ↩): send the notes, or with none, approve.
@@ -19,8 +20,8 @@
 #                                 tab; prints your answer (approval or notes). pde requests: who waits.
 #   pde ask TERM LINE             TERM's one-line question ("quit? y yes · n no") as a dialog.
 #   pde goto TERM N               move Plannotator's review cursor to line N of its file (leader :).
-#   pde browser AGENT DIR         the same review in the browser; its answer goes to AGENT. One the
-#                                 agent already opened on that repo shows instead (pde review-url DIR).
+#   pde browser AGENT DIR         the same review in the browser; its answer goes to AGENT. An agent's
+#                                 own, waiting on that repo, shows instead; one this key left is replaced.
 # The same setup in the Herdr TUI (herdr-pde, PDE_HOST=tui; ~/.config/herdr-pde):
 #   pde tui KIND                  a key there: a popup (as above) or changed, inline, inbox, browser,
 #                                 editor, chat, for the active tab.
@@ -219,7 +220,7 @@ search() {
   edit "$1" "$2" "$PWD/$(cut -d: -f1 <<<"$hit")" "$(cut -d: -f2 <<<"$hit")" 2>>"$log"
 }
 
-# Go to file (the app's leader F): type part of a file's name, Enter opens it.
+# Go to file (ctrl+space g f): type part of a file's name, Enter opens it.
 find_file() {
   local f
   f=$(rg --files --hidden --glob '!.git' --glob '!.jj' | fzf --prompt 'file> ' \
@@ -360,23 +361,25 @@ END {
 browser() {
   local url
   [ "$1" != - ] || { echo "no agent in this tab" >&2; return 1; }
-  # The agent (or this key, earlier) already has one open on this repo: show that one instead
-  # of a second, so your answer still goes back to whoever is waiting for it.
+  # An agent waiting on its own review of this repo (/plannotator-review): show that one instead
+  # of a second, so your answer goes back to it. One this key left open is closed (review_url).
   if url=$(review_url "$2"); then command open "$url"; return 0; fi
   background - "$2" "$here/pde" browser-wait "$1" "$2"
 }
 
-# The newest Plannotator browser review open on DIR's repo, as its address. Its server runs in
-# the folder it reviews (an agent's may outlive the shell that started it, so it isn't found
-# through the agent's processes).
+# The newest Plannotator code review an agent has open on DIR's repo, as its address. One this key
+# started (pde browser-wait) and you left open shows the changes from back then: it is closed on
+# the way, so the key starts a fresh one. Its server runs in the folder it reviews (an agent's may
+# outlive the shell that started it, so it isn't found through the agent's processes).
 review_url() {
   local root p cwd port age best="" best_age=""
   root=$(cd "$1" 2>/dev/null && { jj root 2>/dev/null || git rev-parse --show-toplevel 2>/dev/null; }) || return 1
-  for p in $(pgrep -f 'plannotator (review|annotate)'); do
+  for p in $(pgrep -f 'plannotator review'); do
     cwd=$(lsof -a -p "$p" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')
     case "$cwd/" in "$root"/*) ;; *) continue ;; esac
     port=$(lsof -a -p "$p" -iTCP -sTCP:LISTEN -P -n 2>/dev/null | awk 'NR > 1 { sub(/.*:/, "", $9); print $9; exit }')
     [ -n "$port" ] || continue
+    if ps -o command= -p "$(ps -o ppid= -p "$p")" | grep -q 'browser-wait'; then kill "$p"; continue; fi
     # ps's etime is [[dd-]hh:]mm:ss; the smallest is the newest.
     age=$(ps -o etime= -p "$p" | awk '{ n = split($1, a, /[-:]/); s = a[n] + 60 * a[n-1]; if (n > 2) s += 3600 * a[n-2]; if (n > 3) s += 86400 * a[n-3]; print s }')
     if [ -z "$best_age" ] || [ "$age" -lt "$best_age" ]; then best="http://localhost:$port" best_age=$age; fi
@@ -391,7 +394,7 @@ browser_wait() {
   [ -n "$msg" ] && tell "$1" "$msg"
 }
 
-# The Plannotator Inbox in its own Chrome app window (leader I): no tabs or address bar, at its
+# The Plannotator Inbox in its own Chrome app window (leader o I): no tabs or address bar, at its
 # current address (it can change when the Inbox restarts). Installed as a Chrome app (named
 # Plannotator or Inbox), that app opens instead and keeps its one window.
 inbox() {
@@ -411,6 +414,18 @@ calendar() {
   else command open -na "Google Chrome" --args --app=https://calendar.google.com --window-size=1100,800; fi
 }
 
+# The OpenSpec board (ToruAI/openspec-ui, run by devops-backlog's `just board-ui`) for the repo
+# DIR is in, in the browser. Only a repo with an openspec/ folder has one.
+board() {
+  local root
+  root=$(cd "${1:-$PWD}" 2>/dev/null && { jj root 2>/dev/null || git rev-parse --show-toplevel 2>/dev/null; })
+  [ -d "$root/openspec" ] || { echo "No OpenSpec in ${root:-${1:-$PWD}}" >&2; return 1; }
+  just -f "$HOME/Repos/devops-backlog/justfile" board-ui "$root" >/dev/null || return
+  # ponytail: waits up to 5 s for the server to answer; a slower start means one reload
+  for _ in $(seq 20); do curl -fs -o /dev/null http://127.0.0.1:3000 && break; sleep 0.25; done
+  command open http://127.0.0.1:3000
+}
+
 # The app's session clock (mods/session-clock, whose math this reuses) in the TUI's tab bar: how
 # long this work session has been active ("⏱ 42m"): your input (macOS HIDIdleTime) counts, a
 # pause over 5 minutes doesn't. Herdr runs it every minute.
@@ -427,7 +442,7 @@ clock() {
     console.log("⏱ " + span(n?.active));'
 }
 
-# Neovim NV's diff: inline <-> side by side (pde.lua toggle_split; the app's leader V).
+# Neovim NV's diff: inline <-> side by side (pde.lua toggle_split; the app's leader r V).
 split_view() {
   local s; s=$(nv_sock "$1")
   [ -S "$s" ] || { echo "Neovim doesn't have the keyboard" >&2; return 1; }
@@ -558,6 +573,14 @@ open() {
       else echo "Not in a repo: $dir" >&2; return 1; fi ;;
     files | search | find) root=$(cd "$dir" && { jj root 2>/dev/null || git rev-parse --show-toplevel 2>/dev/null || pwd; })
       argv=("$here/pde" "$kind" "$nv" "$agent") ;;
+    # Live preview (leaf --watch): the Markdown file Review doc would take, redrawn as it changes.
+    # ponytail: a preview already open in this tab keeps its file; q ends it, then o m picks again.
+    md) local f; f=$(doc_file "$nv" "$dir")
+      [ -n "$f" ] || { echo "No markdown file to preview: open one in Neovim first" >&2; return 1; }
+      root=$dir; argv=(leaf --watch "$f") ;;
+    # ponytail: the build on your plannotator-tui fork (branch feat/inbox) until Plannotator has it.
+    inbox-tui) root=$dir; argv=("$HOME/Repos/personal/plannotator-tui/target/release/plannotator-tui" inbox)
+      [ -x "${argv[0]}" ] || { echo "No terminal Inbox build: cargo build --release in ~/Repos/personal/plannotator-tui" >&2; return 1; } ;;
     *) echo "unknown popup: $kind" >&2; return 1 ;;
   esac
   if [ "$host" = tui ]; then tui_start "$name" "$kind" "$nv" "$agent" "$root" "${argv[@]}" && echo "$name $kind"; return; fi
@@ -595,7 +618,7 @@ request() {
 # --- The Herdr TUI's pde session (herdr-pde): its keys, its popup, the keys inside the popup ---
 
 title() { case $1 in review) echo Review ;; doc) echo "Review doc" ;; last) echo "Comment on reply" ;;
-  git) echo Git ;; files) echo Files ;; search) echo Search ;; find) echo "Go to file" ;; *) echo PDE ;; esac; }
+  git) echo Git ;; files) echo Files ;; search) echo Search ;; find) echo "Go to file" ;; board) echo "OpenSpec board" ;; inbox-tui) echo Inbox ;; md) echo Preview ;; *) echo PDE ;; esac; }
 slot() { case $1 in review | doc | last) echo plannotator ;; *) echo "$1" ;; esac; } # one Plannotator a tab
 notify() { herdr notification show "$1" --body "$2" >/dev/null 2>&1; }
 
@@ -644,6 +667,7 @@ tui_do() {
     chat) [ "$agent" = - ] || view chat "$agent" ;;
     cycle) cycle "$nv" "$agent" ;;
     calendar) calendar ;;
+    board) board "$dir" ;;
     zen) tui_zen ;;
     split) [ "$nv" != - ] || { echo "no Neovim in this tab" >&2; return 1; }; split_view "$nv" ;;
     menu) herdr plugin pane open --plugin pde --entrypoint menu --env "PDE_MENU=${5:-}" \
@@ -705,7 +729,7 @@ tui_request() {
   if jq -e --arg a "$agent" '(first(.[] | select(.focused)) .tab_id) == (first(.[] | select(.pane_id == $a)) .tab_id)' <<<"$panes" >/dev/null; then
     show_popup "$name"; return
   fi
-  herdr notification show "Review requested" --body "$agent is waiting on your review. Go to its tab, then ctrl+space a." --sound request >/dev/null 2>&1
+  herdr notification show "Review requested" --body "$agent is waiting on your review. Go to its tab, then ctrl+space r a." --sound request >/dev/null 2>&1
   herdr pane report-metadata "$agent" --source pde --token "review=needs review" >/dev/null 2>&1
 }
 
@@ -790,19 +814,23 @@ zoom_mark() {
 # Claude Code's sounds (peon) and read-aloud. Off turns back on only what zen turned off.
 zen_file="$sock_dir/zen"
 zen() {
-  local to=${1:-} say=$HOME/.claude/.say-on
+  local to=${1:-} say=$HOME/.claude/.say-on win log="$sock_dir/zen.log"
   [ -n "$to" ] || { [ -e "$zen_file" ] && to=off || to=on; }
   if [ "$to" = on ]; then
     [ -e "$zen_file" ] && return 0
     mkdir -p "$sock_dir"
-    { [ -e "$say" ] && echo say
+    # Remember the window zen makes full screen, and off names it: AeroSpace may not see a
+    # full-screen window as the focused one. Errors go to zen.log.
+    win=$(aerospace list-windows --focused --format '%{window-id}' 2>/dev/null)
+    { [ -n "$win" ] && echo "win $win"
+      [ -e "$say" ] && echo say
       peon status 2>/dev/null | grep -q paused || echo peon
       [ "$(jq -r '.sounds.enabled' "$app_settings" 2>/dev/null)" = false ] || echo app
     } >"$zen_file"
     shortcuts run "Zen on" >/dev/null 2>&1
     rm -f "$say"; peon pause >/dev/null 2>&1
     app_sounds false; tui_sounds off
-    aerospace macos-native-fullscreen on >/dev/null 2>&1
+    aerospace macos-native-fullscreen ${win:+--window-id "$win"} on >/dev/null 2>>"$log"
   else
     [ -e "$zen_file" ] || return 0
     shortcuts run "Zen off" >/dev/null 2>&1
@@ -810,7 +838,8 @@ zen() {
     grep -qx peon "$zen_file" && peon resume >/dev/null 2>&1
     grep -qx app "$zen_file" && app_sounds true
     tui_sounds on
-    aerospace macos-native-fullscreen off >/dev/null 2>&1
+    win=$(sed -n 's/^win //p' "$zen_file")
+    aerospace macos-native-fullscreen ${win:+--window-id "$win"} off >/dev/null 2>>"$log"
     rm -f "$zen_file"
   fi
   return 0
@@ -844,131 +873,179 @@ tui_zen() {
   fi
 }
 
-# The which-key menu (ctrl+space space, the app's ctrl+space; ctrl+space m opens +spotify): the
-# app's leader keys, grouped the same way. Each works as ctrl+space + its key too; this lists
-# them, and runs one on a keypress. Dim ones are Herdr's own (=KEY: no command can run them).
-# space searches every row (the app's palette); backspace leaves +spotify; esc closes.
-MENU='Navigate|g|goto|=g
-Navigate|h|prev tab|tab -1
-Navigate|l|next tab|tab +1
-Navigate|c|new tab|herdr tab create --focus
-Navigate|r|rename tab|ask tab
-Navigate|W|rename space|ask workspace
-Navigate|1-9|tab N|tab N
-Navigate|X|close tab|herdr tab close "$T"
-Navigate|N|new space|herdr workspace create --focus
-Navigate|D|close space|herdr workspace close "$W"
-Navigate|F|go to file|pde find
-Navigate|w|picker|=w
-Panes|v|split right|herdr pane split "$P" --direction right --focus
-Panes|-|split down|herdr pane split "$P" --direction down --focus
-Panes|x|close pane|herdr pane close "$P"
-Panes|z|zoom pane|herdr pane zoom "$P" --toggle
-Panes|y|yazi|herdr plugin action invoke ray.file-explorer.open
-Panes|Y|yazi in a new tab|herdr plugin action invoke ray.file-explorer.open-tab
-Panes|P|rename pane|ask pane
-Panes|arrows|pane left/down/up/right|=arrows
-View|e|sidebar|=e
-View|E|editor|pde editor
-View|t|chat|pde chat
-View|S|one / side / stacked|pde cycle
-View|f|files|pde files
-View|j|git / jj|pde git
-View|i|inline diff|pde inline
-View|V|side by side / inline|pde split
-View|/|search|pde search
-View|Z|zen|=Z
-Agents|p|prev agent|=p
-Agents|n|next agent|=n
-Agents|alt+1-9|agent N|=alt+1-9
-Agents|O|open worktree|=O
-Agents|G|new worktree|=G
-Agents|a|review changes|pde review
-Agents|o|open changed files|pde changed
-Agents|A|review in browser|pde browser
-Agents|d|review doc|pde doc
-Agents|M|comment on reply|pde last
-Agents|b|annotate selected text|=b
-Agents|B|send annotations to agent|=B
-Agents|k|list annotations|=k
-Apps|space|palette|palette
-Apps|?|keys|=?
-Apps|s|settings|=s
-Apps|q|detach|=q
-Apps|m|+spotify|group Spotify
-Apps|C|calendar|pde calendar
-Apps|I|inbox|pde inbox'
-SPOTIFY='Spotify|o|open player|command open -a Spotify
-Spotify|p|play / pause|spotify playpause
-Spotify|n|next track|spotify next track
-Spotify|b|previous track|spotify previous track
-Spotify|+|louder|spotify set sound volume to (sound volume + 10)
-Spotify|-|quieter|spotify set sound volume to (sound volume - 10)'
+# The which-key menu (ctrl+space space; the app's ctrl+space, mods/leader): the app's leader keys,
+# the same groups on the same keys. It narrows like Neovim's which-key: the everyday keys are one
+# press (each also works as ctrl+space + its key), the rest sit in groups, and a group's key
+# (ctrl+space r, or r in here) shows only that group (title "⌃␣ » +review"), where one more key
+# runs the row. Backspace goes back, esc closes, space searches every row (the app's palette).
+# Dim rows are Herdr's own (=KEY): no command runs them, press ctrl+space KEY.
+# Rows: GROUP|SECTION|KEY|LABEL|ACTION. GROUP is the group's key ("" on top); a group's own row
+# has ACTION "group KEY". KEY "arrows" takes any arrow, "1-9" any digit.
+MENU='|Navigate|g|+go to|group g
+|Navigate|h|prev tab|tab -1
+|Navigate|l|next tab|tab +1
+|Navigate|1-9|tab N|tab N
+|Navigate|s|+spaces|group s
+|Navigate|W|jump to a space (sidebar)|=W
+|Navigate|t|+tabs|group t
+|Panes|z|zoom pane|herdr pane zoom "$P" --toggle
+|Panes|arrows|pane left/down/up/right|herdr pane focus --direction "$k" --pane "$P"
+|Panes|p|+panes|group p
+|View|e|sidebar|=e
+|View|E|editor|pde editor
+|View|c|chat|pde chat
+|View|S|one / side / stacked|pde cycle
+|View|f|files|pde files
+|View|j|git / jj|pde git
+|View|/|search|pde search
+|View|Z|zen|pde zen
+|Agents|alt+1-9|agent N|=alt+1-9
+|Agents|a|+agents|group a
+|Agents|r|+review|group r
+|Agents|n|+notes|group n
+|Agents|w|+worktree|group w
+|Apps|space|palette|palette
+|Apps|?|keys|=?
+|Apps|,|settings|=,
+|Apps|q|detach|=q
+|Apps|o|+open|group o
+|Apps|m|+spotify|group m
+g|Navigate|g|anything (goto)|=g
+g|Navigate|f|a file|pde find
+g|Navigate|/|text in files|pde search
+g|Navigate|s|a space (sidebar)|=W
+s|Navigate|1-9|space N|space N
+s|Navigate|N|new space|herdr workspace create --focus
+s|Navigate|D|close space|herdr workspace close "$W"
+s|Navigate|W|rename space|ask workspace
+s|Navigate|w|picker|pick space
+t|Navigate|c|new tab|herdr tab create --focus
+t|Navigate|r|rename tab|ask tab
+t|Navigate|x|close tab|herdr tab close "$T"
+p|Panes|v|split right|herdr pane split "$P" --direction right --focus
+p|Panes|-|split down|herdr pane split "$P" --direction down --focus
+p|Panes|x|close pane|herdr pane close "$P"
+p|Panes|P|rename pane|ask pane
+p|Panes|y|yazi|herdr plugin action invoke ray.file-explorer.open
+p|Panes|Y|yazi in a new tab|herdr plugin action invoke ray.file-explorer.open-tab
+p|Panes|arrows|swap left/down/up/right|herdr pane swap --direction "$k" --pane "$P"
+a|Agents|p|prev agent|agent -1
+a|Agents|n|next agent|agent +1
+a|Agents|1-9|agent N|agent N
+r|Agents|a|review changes|pde review
+r|Agents|A|review in browser|pde browser
+r|Agents|d|review doc|pde doc
+r|Agents|M|comment on reply|pde last
+r|Agents|o|open changed files|pde changed
+r|Agents|i|inline diff|pde inline
+r|Agents|V|side by side / inline|pde split
+n|Agents|b|annotate selected text|later annotate.capture
+n|Agents|B|send annotations to agent|later annotate.send-archive
+n|Agents|k|list annotations|later annotate.manage
+w|Agents|G|new worktree|worktree new
+w|Agents|O|open worktree|worktree open
+o|Apps|K|openspec board|pde board
+o|Apps|C|calendar|pde calendar
+o|Apps|i|inbox (terminal)|pde inbox-tui
+o|Apps|I|inbox (browser)|pde inbox
+o|Apps|m|markdown preview|pde md
+m|Apps|o|open player|command open -a Spotify
+m|Apps|p|play / pause|spotify playpause
+m|Apps|n|next track|spotify next track
+m|Apps|b|previous track|spotify previous track
+m|Apps|+|louder|spotify set sound volume to (sound volume + 10)
+m|Apps|-|quieter|spotify set sound volume to (sound volume - 10)'
 
-# One screen of ROWS in columns, which-key colors (Navigate blue, Panes cyan, View green, Agents
-# magenta, Apps yellow), and NOTE (or the keys' hint) below.
+# One screen of ROWS in columns under TITLE, which-key colors (Navigate blue, Panes cyan, View
+# green, Agents magenta, Apps yellow; groups bold), and NOTE (or the keys' hint) below.
 menu_draw() {
   printf '\033[H\033[2J'
   local size; size=$(stty size 2>/dev/null || echo "24 100")
-  printf '%s\n' "$1" | awk -F'|' -v h="${size% *}" -v w="${size#* }" -v note="$2" '
-    BEGIN { c["Navigate"] = 4; c["Panes"] = 6; c["View"] = 2; c["Agents"] = 5; c["Apps"] = 3; c["Spotify"] = 2 }
-    { if ($1 != g) { g = $1; t = (g == "Spotify" ? "+spotify" : g); cell[++n] = sprintf("\033[1;3%dm%s\033[0m", c[g], t); len[n] = length(t) }
-      cell[++n] = sprintf("\033[3%dm%-8s\033[0m%s%s\033[0m", c[g], $2, ($4 ~ /^=/ ? "\033[2m" : ""), $3)
-      len[n] = 8 + length($3) }
-    END { rows = h - 3; if (rows < 1) rows = 1; cols = int((n + rows - 1) / rows); rows = int((n + cols - 1) / cols)
+  printf '%s\n' "$1" | awk -F'|' -v h="${size% *}" -v title="$3" -v note="$2" '
+    BEGIN { c["Navigate"] = 4; c["Panes"] = 6; c["View"] = 2; c["Agents"] = 5; c["Apps"] = 3 }
+    { if ($2 != g) { g = $2; cell[++n] = sprintf("\033[1;3%dm%s\033[0m", c[g], g); len[n] = length(g) }
+      k = ($3 == "arrows" ? "←↓↑→    " : sprintf("%-8s", $3)); grp = ($5 ~ /^group /) # awk counts bytes: pad the arrows by hand
+      cell[++n] = sprintf("\033[3%dm%s\033[0m%s%s\033[0m", c[g], k, ($5 ~ /^=/ ? "\033[2m" : grp ? "\033[1;3;35m" : ""), $4)
+      len[n] = 8 + length($4) }
+    END { print " \033[1;35m" title "\033[0m"; print ""
+      rows = h - 5; if (rows < 1) rows = 1; cols = int((n + rows - 1) / rows); rows = int((n + cols - 1) / cols)
       for (r = 1; r <= rows; r++) { line = " "
         for (k = 0; k < cols; k++) { i = r + k * rows; if (i > n) continue
           pad = 32 - len[i]; if (pad < 1) pad = 1; line = line cell[i] sprintf("%" pad "s", "") }
         print line }
       print ""
-      print " " (note != "" ? note : "\033[2mesc close · space search · dim: Herdr'"'"'s own key, press it after ctrl+space\033[0m") }'
+      print " " (note != "" ? note : "\033[2mesc close · ⌫ back · space search · dim: Herdr'"'"'s own key, press it after ctrl+space\033[0m") }'
 }
 
-# The pde plugin's menu popup: shows the rows, runs the one whose key you press.
+# What follows an esc: an arrow's "[A".."[D", or nothing (esc itself). bash 3.2's read takes
+# whole seconds only, so the terminal waits a tenth of one instead.
+esc_rest() { local s; s=$(stty -g); stty -icanon -echo min 0 time 1; dd bs=3 count=1 2>/dev/null; stty "$s"; }
+
+# The pde plugin's menu popup: shows the rows (PDE_MENU: one group's), runs the one whose key you press.
 menu() {
-  local rows=$MENU key line note=""
-  [ "${PDE_MENU:-}" = spotify ] && rows=$SPOTIFY
+  local grp=${PDE_MENU:-} rows key line note="" title
+  [ "$grp" = spotify ] && grp=m
   while :; do
-    menu_draw "$rows" "$note"; note=""
+    rows=$(awk -F'|' -v g="$grp" '$1 == g' <<<"$MENU")
+    [ -n "$rows" ] || { grp=; continue; }
+    title="⌃␣"; [ -n "$grp" ] && title="⌃␣ » $(awk -F'|' -v g="$grp" '$1 == "" && $3 == g { print $4; exit }' <<<"$MENU")"
+    menu_draw "$rows" "$note" "$title"; note=""
     IFS= read -rsn1 key || return 0
     case $key in
-      $'\e') return 0 ;; # esc, or an arrow key: Herdr's own
+      $'\e') case $(esc_rest) in '[A') key=up ;; '[B') key=down ;; '[C') key=right ;; '[D') key=left ;; *) return 0 ;; esac ;;
       ' ') key=space ;;
-      $'\x7f') [ "$rows" = "$SPOTIFY" ] && rows=$MENU; continue ;;
-      [1-9]) [ "$rows" = "$MENU" ] && { menu_run "tab N" "$key"; return 0; } ;;
+      $'\x7f') grp=; continue ;;
     esac
-    line=$(printf '%s\n' "$rows" | awk -F'|' -v k="$key" '$2 == k { print; exit }')
+    line=$(awk -F'|' -v k="$key" '$3 == k || ($3 == "1-9" && k ~ /^[1-9]$/) || ($3 == "arrows" && k ~ /^(left|down|up|right)$/) { print; exit }' <<<"$rows")
     [ -n "$line" ] || return 0 # an unknown key just closes, as in the app
     case ${line##*|} in
-      =*) note=$(printf '\033[33m%s is Herdr'"'"'s own key: press ctrl+space %s\033[0m' "$(cut -d'|' -f3 <<<"$line")" "${line##*|=}"); continue ;;
-      group\ *) rows=$SPOTIFY; continue ;;
-      palette) line=$(printf '%s\n' "$MENU" "$SPOTIFY" | grep -v '|=' | grep -v '|palette$' |
-          fzf --delimiter '|' --with-nth 1,3,2 --prompt 'palette> ') || return 0 ;;
+      =*) note=$(printf '\033[33m%s is Herdr'"'"'s own key: press ctrl+space %s\033[0m' "$(cut -d'|' -f4 <<<"$line")" "${line##*|=}"); continue ;;
+      group\ *) grp=${line##*|group }; continue ;;
+      palette) line=$(grep -v -e '|=' -e '|group ' -e '|palette$' <<<"$MENU" |
+          fzf --delimiter '|' --with-nth 2,4,3 --prompt 'palette> ') || return 0 ;;
     esac
     menu_run "${line##*|}" "$key"
     return 0
   done
 }
 
-# Runs a menu row's ACTION (KEY: the 1-9 pressed). pde actions wait for this popup to close:
-# Herdr shows one popup at a time.
+# The id after CUR in LIST (one a line) by BY (+1 / -1), wrapping; BY "N": entry K.
+step() {
+  local n i
+  [ "$3" = N ] && { sed -n "${4}p" <<<"$1"; return; }
+  n=$(grep -c . <<<"$1"); i=$(grep -nx -- "$2" <<<"$1" | cut -d: -f1)
+  [ -n "$i" ] || i=$(( $3 > 0 ? 0 : 1 ))
+  sed -n "$(( (i - 1 + $3 + n) % n + 1 ))p" <<<"$1"
+}
+
+# Runs a menu row's ACTION (KEY: the key pressed: a digit, an arrow). pde actions and plugin
+# actions (later) wait for this popup to close: Herdr shows one popup at a time, and a plugin
+# action works on the focused pane.
 menu_run() {
-  local a=$1 k=$2 T=${HERDR_ACTIVE_TAB_ID:-} P=${HERDR_ACTIVE_PANE_ID:-} W=${HERDR_ACTIVE_WORKSPACE_ID:-} name tabs i n
+  local a=$1 k=$2 T=${HERDR_ACTIVE_TAB_ID:-} P=${HERDR_ACTIVE_PANE_ID:-} W=${HERDR_ACTIVE_WORKSPACE_ID:-} \
+    C=${HERDR_ACTIVE_PANE_CWD:-$HOME} name list
   case $a in
     pde\ *) tx new-session -d -e "HERDR_ACTIVE_TAB_ID=$T" -e "HERDR_ACTIVE_PANE_ID=$P" -e "HERDR_ACTIVE_WORKSPACE_ID=$W" \
-        -e "HERDR_ACTIVE_PANE_CWD=${HERDR_ACTIVE_PANE_CWD:-}" "sleep 0.3; '$here/pde' tui ${a#pde }" ;;
-    tab\ *) tabs=$(herdr tab list --workspace "$W" | jq -r '.result.tabs | sort_by(.number) | .[].tab_id')
-      case ${a#tab } in
-        N) name=$(sed -n "${k}p" <<<"$tabs") ;;
-        *) n=$(wc -l <<<"$tabs"); i=$(grep -nx "$T" <<<"$tabs" | cut -d: -f1)
-          i=$(( (i - 1 + ${a#tab } + n) % n + 1 )); name=$(sed -n "${i}p" <<<"$tabs") ;;
-      esac
-      [ -n "$name" ] && herdr tab focus "$name" ;;
-    ask\ *) printf '\n new name: '; IFS= read -r name; [ -n "$name" ] || return 0
+        -e "HERDR_ACTIVE_PANE_CWD=$C" "sleep 0.3; '$here/pde' tui ${a#pde }" ;;
+    later\ *) tx new-session -d "sleep 0.3; herdr plugin action invoke ${a#later }" ;;
+    tab\ *) list=$(herdr tab list --workspace "$W" | jq -r '.result.tabs | sort_by(.number) | .[].tab_id')
+      name=$(step "$list" "$T" "${a#tab }" "$k"); [ -n "$name" ] && herdr tab focus "$name" ;;
+    space\ *) list=$(herdr workspace list | jq -r '.result.workspaces | sort_by(.number) | .[].workspace_id')
+      name=$(step "$list" "$W" "${a#space }" "$k"); [ -n "$name" ] && herdr workspace focus "$name" ;;
+    agent\ *) list=$(herdr agent list | jq -r '.result.agents[].pane_id')
+      name=$(step "$list" "$(herdr agent list | jq -r 'first(.result.agents[] | select(.focused) | .pane_id) // empty')" "${a#agent }" "$k")
+      [ -n "$name" ] && herdr agent focus "$name" ;;
+    pick\ space) name=$(herdr workspace list | jq -r '.result.workspaces | sort_by(.number) | .[] | "\(.workspace_id)|\(.number) \(.label // "")"' |
+        fzf --delimiter '|' --with-nth 2 --prompt 'space> ') && herdr workspace focus "${name%%|*}" ;;
+    worktree\ new) printf '\n new worktree, branch: ' >/dev/tty; IFS= read -r name; [ -n "$name" ] || return 0
+      herdr worktree create --cwd "$C" --branch "$name" --focus ;;
+    worktree\ open) name=$(herdr worktree list --cwd "$C" | jq -r '.result.worktrees[] | "\(.path)|\(.label // .path)"' |
+        fzf --delimiter '|' --with-nth 2 --prompt 'worktree> ') && herdr worktree open --cwd "$C" --path "${name%%|*}" --focus ;;
+    ask\ *) printf '\n new name: ' >/dev/tty; IFS= read -r name; [ -n "$name" ] || return 0
       case ${a#ask } in tab) herdr tab rename "$T" "$name" ;; workspace) herdr workspace rename "$W" "$name" ;;
         pane) herdr pane rename "$P" "$name" ;; esac ;;
     spotify\ *) osascript -e "tell application \"Spotify\" to ${a#spotify }" ;;
-    *) eval "$a" ;; # a herdr command, with $T $P $W
+    *) eval "$a" ;; # a herdr command, with $T $P $W $C and the key $k
   esac >/dev/null 2>&1
 }
 
@@ -982,6 +1059,7 @@ case $cmd in
   zoom-mark) zoom_mark ;; # the tab bar's "2 hidden"
   zen) zen "$@" ;; # the app's zen (mods/view); here, ctrl+space shift+z runs `pde tui zen`
   find) find_file "$@" ;; # the Go to file popup
+  board) board "$@" ;; # the OpenSpec board for a folder's repo (the app's leader K)
   # The pde plugin's event hooks (tab.focused, pane.agent_detected).
   tui-seen) # the event's tab, or its pane's (pane.agent_detected names only the pane)
     ev=${HERDR_PLUGIN_EVENT_JSON:-null}

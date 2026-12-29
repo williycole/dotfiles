@@ -1,15 +1,15 @@
-// Popups: Review, Git, Files and Search open big and centered over the tab (leader a, j, f, /;
-// `popup.<kind>` from keys.json or the CLI). Review doc (leader d) and Comment on reply (M) are
+// Popups: Review, Git, Files and Search open big and centered over the tab (leader r a, j, f, /;
+// `popup.<kind>` from keys.json or the CLI). Review doc (leader r d) and Comment on reply (r M) are
 // Plannotator too: one Plannotator a tab, so the three share one popup and show whichever is open. Each is a terminal program `pde open` starts for
 // this tab, or finds still running: hiding a popup (✕, a click beside it, the same key again)
-// keeps its place; quitting the program (q) ends it. `popup.changed` (leader o) opens every
+// keeps its place; quitting the program (q) ends it. `popup.changed` (leader r o) opens every
 // changed file in the tab's Neovim. pde lives in the dotfiles (~/.local/bin/pde).
 // It draws nothing: the layout gives it a 0 px block.
 
 import { View, div } from "gpui-kit";
 import { panes, focused, exec, openOverlay, closeOverlay, notify, nextCommand, checking, home, shared, setShared } from "herdr";
 
-const TITLES = { review: "Review", doc: "Review doc", last: "Comment on reply", git: "Git", files: "Files", search: "Search" };
+const TITLES = { review: "Review", doc: "Review doc", last: "Comment on reply", git: "Git", files: "Files", search: "Search", "inbox-tui": "Inbox", md: "Preview" };
 const PLANNOTATOR = new Set(["review", "doc", "last"]);
 const OPEN = "popup.open"; // { kind: overlay id } while shown; popup-bar clears its own on close
 
@@ -44,7 +44,7 @@ export default class Popup extends View {
     if (kind === "changed") return pde(["open-changed", c.nvim, c.agent, c.dir]);
     // The Plannotator popup's one button (the bar's button, leader ↩): with notes it sends them
     // (the watcher then finishes the round and quits), with none it approves. Only while it shows.
-    // The same review in the browser (leader A, the bar's Browser button): hides this one.
+    // The same review in the browser (leader r A, the bar's Browser button): hides this one.
     if (kind === "browser") {
       await pde(["browser", c.agent, c.dir]);
       const shown = (shared(OPEN) ?? {}).plannotator;

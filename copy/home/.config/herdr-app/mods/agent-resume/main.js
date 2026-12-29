@@ -23,7 +23,9 @@ const q = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
 
 // The shell line that brings `fg` (hc get's foreground) back, or null.
 async function resumeCommand(fg) {
-  const name = fg.name.split("/").pop();
+  // pi runs on Node: hc names its process "node", and its argv[0] is "pi".
+  const base = (s) => String(s ?? "").split("/").pop();
+  const name = base(fg.name) === "node" ? base(fg.argv?.[0]) : base(fg.name);
   const cd = `cd ${q(fg.cwd)} && `;
   if (name === "claude") {
     // Claude Code writes ~/<config dir>/sessions/<pid>.json with its session id.
@@ -35,8 +37,15 @@ async function resumeCommand(fg) {
     }
     return `${cd}claude --continue`;
   }
-  // ponytail: pi has no pid -> session map; --continue takes that folder's last session.
-  if (name === "pi") return `${cd}pi --continue`;
+  if (name === "pi") {
+    // The session it has open, by pid (~/.pi/agent/extensions/herdr-app-status.ts writes it), so
+    // two pis in one folder each get their own back. One not saved yet starts fresh.
+    const text = await readTextFile(`${home()}/.pi/agent/herdr-pids/${fg.pid}.json`).catch(() => null);
+    const file = text && JSON.parse(text).session;
+    if (file) return (await fs.exists(file)) ? `${cd}pi --session ${q(file)}` : `${cd}pi`;
+    // ponytail: a pi started before that extension recorded it takes the folder's last session.
+    return `${cd}pi --continue`;
+  }
   if (/^n?vim$/.test(name)) return cd + fg.argv.map(q).join(" ");
   return null;
 }

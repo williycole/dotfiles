@@ -23,7 +23,7 @@ const TEXT = {
   en: {
     title: "Annotations",
     placeholder: "Note …",
-    empty: "Select text in a terminal (Shift+drag in programs that take the mouse), then ctrl+space b. ctrl+space B sends.",
+    empty: "Select text in a terminal (Shift+drag in programs that take the mouse), then ctrl+space n b. ctrl+space n B sends.",
     none: "No selection. In programs that take the mouse, hold Shift while dragging.",
     full: `At most ${MAX} quotes at once. Send first.`,
     noAgent: "No agent in this tab.",

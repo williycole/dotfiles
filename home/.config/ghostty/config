@@ -48,6 +48,10 @@ keybind = super+x=close_surface
 # submits instead of taking a second line. `/terminal-setup` writes this into
 # the live config, which is a symlink into this repo, so it never survived.
 keybind = shift+enter=text:\n
+# Pane full screen, as in the Herdr desktop app (ctrl-cmd-f): ctrl+space z, the zoom key in both
+# Herdr's pde session and tmux. Ghostty's own window full screen (its default here) is gone;
+# zen puts the window in macOS full screen instead.
+keybind = super+control+f=text:\x00z
 # NOT REBOUND, recorded so it is not re-invented: ctrl+shift+n (new window) and
 # ctrl+shift+t (new tab) both open in the CURRENT window's working directory,
 # because window-inherit-working-directory and tab-inherit-working-directory are
