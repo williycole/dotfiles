@@ -35,10 +35,13 @@ if ! command -v bat &>/dev/null && command -v batcat &>/dev/null; then
   alias bat='batcat'
 fi
 
-# cat a single .md file to a terminal -> render with glow instead.
-# Guards: tty output only (pipes/redirects use real cat), single .md arg, glow present.
+# cat a single .md file to a terminal -> open it in leaf (search, contents sidebar; q quits),
+# or glow where leaf isn't installed (the Linux box).
+# Guards: tty output only (pipes/redirects use real cat), single .md arg.
 cat() {
-  if [[ -t 1 && $# -eq 1 && "$1" == *.md && -f "$1" ]] && command -v glow &>/dev/null; then
+  if [[ -t 1 && $# -eq 1 && "$1" == *.md && -f "$1" ]] && command -v leaf &>/dev/null; then
+    leaf "$1"
+  elif [[ -t 1 && $# -eq 1 && "$1" == *.md && -f "$1" ]] && command -v glow &>/dev/null; then
     glow -p "$1"
   else
     command cat "$@"

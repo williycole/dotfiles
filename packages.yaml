@@ -70,7 +70,8 @@ packages:
   - { name: fd, bin: fd, brew: fd, dnf: fd-find }
   - { name: fzf, brew: fzf, dnf: fzf }
   - { name: bat, brew: bat, dnf: bat }
-  - { name: glow, brew: glow, dnf: glow } # markdown renderer (cat *.md -> glow, see common.sh); in base Fedora repos
+  - { name: leaf, brew: leaf-markdown-viewer } # markdown viewer: cat *.md, yazi preview, ctrl+space o m
+  - { name: glow, brew: glow, dnf: glow } # markdown renderer, the fallback where leaf is missing (common.sh, yazi); in base Fedora repos
 
   - { name: eza, brew: eza, dnf: eza }
   - { name: zoxide, brew: zoxide, dnf: zoxide }

@@ -8,11 +8,8 @@ edit = [
 show_hidden = true
 
 [plugin]
-# Markdown renders through glow instead of showing raw text. glow (27k stars,
-# actively developed) over mdcat, whose original repo is archived and whose
-# Homebrew formula now points at an 88-star continuation. It is also the same
-# renderer the `cat` override in shell/common.sh uses, so one tool covers the
-# shell and the file manager.
+# Markdown renders through leaf (leaf.rivolink.mg) instead of showing raw text, the same
+# viewer the `cat` override in shell/common.sh opens; glow where leaf isn't installed.
 #   $w = preview width · $t = terminal theme (dark/light/auto) · $1 = file path
 #
 # mediainfo covers audio and subtitles only. Its README suggests taking over
@@ -22,8 +19,8 @@ show_hidden = true
 # NOTE: mediainfo also wants ImageMagick for AI/EPS/PSD rendering. Not installed
 # — those stay unpreviewed, which is fine for a code tree.
 prepend_previewers = [
-  { url = "*.md", run = 'piper -- glow -w $w -s $t "$1"' },
-  { url = "*.markdown", run = 'piper -- glow -w $w -s $t "$1"' },
+  { url = "*.md", run = 'piper -- leaf --inline ansi:$w "$1" 2>/dev/null || glow -w $w -s $t "$1"' },
+  { url = "*.markdown", run = 'piper -- leaf --inline ansi:$w "$1" 2>/dev/null || glow -w $w -s $t "$1"' },
   { mime = "audio/*", run = "mediainfo" },
   { mime = "application/{subrip,x-subrip}", run = "mediainfo" },
 ]
