@@ -9,3 +9,9 @@ https://github.com/mattpocock/skills (starred, so the agent may clone it).
 
 To refresh: clone upstream to a scratch dir, copy each `skills/*/<name>/`
 over `home/.agents/skills/<name>/`, update the commit above, commit.
+
+## asd-ste100
+
+Upstream: https://github.com/danyuchn/asd-ste100-skill (MIT)
+- commit: 5451321367cdf32dfaafb019bc26c911b0b11821 (2026-12-30), v0.4.1
+- copied: SKILL.md, LICENSE, references/, examples/, scripts/
