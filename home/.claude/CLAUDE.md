@@ -38,3 +38,12 @@ or approve your code changes, don't ask in chat. From the repo, run `pde request
 tool in the background (`run_in_background: true`), say you've asked for a review, and end your
 turn. It opens the review popup in your tab. When it finishes, read its output: that is the
 person's answer, either `Code review: approved (…)` or their review notes. Act on it as their reply.
+
+## Where throwaway files go
+Never leave loose files or dirs in `~` or `~/Repos`.
+- **Scratch** (one-off scripts, logs, repro output): the session scratchpad. If Cole needs it after
+  the session, the repo's `tmp/<topic>/` instead.
+- **Parallel checkouts:** `~/Repos/<repo>-ws-<topic>` (jj workspace or git worktree). Remove it
+  (`jj workspace forget` / `git worktree remove`, then `trash` the dir) once its work lands.
+- **Repro clones:** in the scratchpad, not `~/Repos`.
+- Anything you leave behind on purpose: name the path in your final reply. `/tidy` sweeps the rest.
